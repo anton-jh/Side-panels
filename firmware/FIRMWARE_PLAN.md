@@ -303,6 +303,15 @@ Resulting rates: digital 10 kHz, each analog channel ~417 Hz, complete rotary-sw
 including for the rotaries' 20 ms stable time. The phase changes only twice per frame
 (at 2→6 and 4→0 in the Gray order), so the transistors switch rarely.
 
+**Overruns: skip ahead, never catch up.** If a tick starts late (it took longer than T, or
+something blocked the loop), count it as an overrun and restart the schedule from *now*:
+`next = now + T`. Don't run the missed ticks back-to-back to catch up. That would read
+the chain right after an address/phase change with no gap, so the rotary pins could be
+read while the transistors are still switching, which breaks the "always settled" rule
+above. Losing the odd tick costs nothing: debouncers count time, not samples (§5.1), and
+encoders get ≥ 5 samples per state (§5.2).
+(The Nano bench sketch, §10, does exactly this.)
+
 **All of these numbers are starting points and live in one `constexpr` config struct.**
 Measure on the real board: toggle `AUX0` at every tick and `AUX1` during ADC conversions,
 and look at it with a logic analyzer (§10). Then tune the settle time with the console
@@ -410,6 +419,19 @@ is sunk in phase 2, pin 7 = common to GND). Position 1 connects pin 7 to pin 6, 
 pin 7 to pin 5, …, position 6 pin 7 to pin 1; positions 7–12 connect pin 6 … pin 2 to pin 1,
 and position 12 touches pin 1 alone.
 
+**Write the table in code as text.** The table above has pin 1 on the **left**, but the
+samples store pin 1 in **bit 0** (the right end of a binary literal), so typing it as
+`0b011111` would silently mirror every code. Use a `constexpr` helper that turns the text
+into bits at compile time, so the table in `rotary12.*` is a straight copy of this one:
+
+```cpp
+// "pin1 pin2 ... pin6" -> pin 1 in bit 0 ... pin 6 in bit 5
+constexpr uint8_t bits(const char* s, uint8_t i = 0) {
+  return i == 6 ? 0 : (uint8_t)(((s[i] == '1') ? 1u : 0u) << i) | bits(s, i + 1);
+}
+{ bits("111110"), bits("011110") },   // position 1
+```
+
 **Transitions.** The switches are **make-before-break** with a very wide wiper. While
 turning, a reading is either **garbage** (a code that isn't in the table) or **identical to the
 position it's moving from or to**, with **one exception at 12 ↔ 1** (point 4 below).
@@ -452,6 +474,10 @@ So the rotary debouncer works like this:
 * **Measuring the right value:** the console (§10) has a `rotary` view that logs every
   decoded code with a timestamp while you turn a switch. Turn it slowly and quickly, find the
   longest chatter at a detent, and set `kRotaryStableTime` a bit above it.
+* **Bench result so far (Nano sketch, §10):** **10 ms** was enough for every adjacent
+  transition, even turned slowly, with the Nano's weaker internal pull-ups (~35 k). The board's
+  10 k pull-ups should do at least as well. Keep 20 ms as the default until the real board
+  has been measured.
 
 Speed: with 20 ms the switch can be tracked at up to ~40 positions per second, so position
 outputs keep up with any realistic turning speed. **Up/down pulses are limited separately by
@@ -1016,7 +1042,7 @@ B never waits for A and works the same whether or not A is listening.
 | B absent at boot / unplugged / rebooted | Remote inputs neutral; outputs driven by them release; re-baseline when B returns (§6). |
 | Chain shorter than `kNumModules` (module missing, or the DS jumper on the wrong module) | The missing bytes read as "nothing pressed" (§1.3). Not detected automatically; the `raw` view shows it. |
 | USB not connected on A | Everything runs; HID sending is skipped. |
-| Scanner overrun (a tick took > T) | Count it; shows up in the console. That's a sign to move to SPI or drop to 5 kHz. |
+| Scanner overrun (a tick took > T) | Count it and restart the schedule from now, without catching up (§4.2); shows up in the console. Frequent overruns are a sign to move to SPI or drop to 5 kHz. |
 | Scanner stalls (watchdog) | A outputs neutral and the LED shows an error. |
 | Wiring hash mismatch | Warn, keep working. |
 
@@ -1034,6 +1060,11 @@ B never waits for A and works the same whether or not A is listening.
   * `ident`: prints the name of any input that changes, so you can find which wire is which
   * `cal`: interactive axis calibration and mode-ladder "learn", stored in NVS
   * `mode`: current mode, plus forcing a mode without turning the switch
+* **Bench sketch for rotary switches:** `firmware/bench/rotary12_nano` reads one rotary
+  switch on an Arduino Nano, using this plan's scan schedule (§4.2) and decoder/debouncer
+  (§5.3), and prints positions; with `LOG_CODES 1` it also prints every raw code with a
+  timestamp, like the `rotary` view. Use it to check a new switch type, or a new truth table,
+  before the boards exist. It found the 12 ↔ 1 contact state (§5.3).
 * **Timing probe pins:** AUX0 toggles every scan tick, AUX1 is high during ADC, AUX2 during
   chain reads. Get a cheap 8-channel USB logic analyzer + PulseView (sigrok). For a first
   PCB it is the single most useful tool you can own.
@@ -1047,7 +1078,10 @@ B never waits for A and works the same whether or not A is listening.
 
 * **Native unit tests** (`pio test -e native`) for all of `lib/core`: debouncer edge cases,
   quadrature tables including bounce sequences, the rotary-12 decoder including long
-  make-before-break transitions (garbage and wrong-but-valid codes), selector up/down with
+  make-before-break transitions (garbage and wrong-but-valid codes), the bench-found
+  rotary cases (pin 1 + pin 7 held for several hundred ms between 12 and 1 must **not**
+  become position 6; a real 2-step skip is accepted after `kRotaryJumpStableTime`; the first
+  reading after boot is accepted after the short `kRotaryStableTime`), selector up/down with
   wrap-around and skipped positions, the 1€ filter, COBS/CRC round-trip and garbage resync,
   and mapping helpers (pulse engine timing, edge baselining on mode change, toggle re-sync
   on zero release, isolated binding mode pulsing only complete press-and-release cycles, filter classes through `||`/`&&`).
