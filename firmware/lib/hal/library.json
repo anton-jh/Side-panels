@@ -1,0 +1,10 @@
+{
+  "name": "hal",
+  "version": "0.0.0",
+  "description": "Thin ESP32 hardware layer shared by both units.",
+  "platforms": "espressif32",
+  "frameworks": "arduino",
+  "build": {
+    "extraScript": "../../scripts/strict_warnings.py"
+  }
+}

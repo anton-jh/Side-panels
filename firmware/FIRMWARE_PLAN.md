@@ -152,12 +152,15 @@ switches use 24 of a board's 64–80.
 
 ## 2. Toolchain and repo layout
 
-**Recommendation: PlatformIO (VS Code) with the Arduino-ESP32 core 3.x.** It is the
-least friction coming from Arduino. You can still call ESP-IDF APIs (UART driver,
-`adc_oneshot`, FreeRTOS tasks, TinyUSB) whenever the Arduino API is too limited, and
-one `platformio.ini` gives you several build targets from one source tree. (If
-PlatformIO's official platform still ships the old 2.x core, use the community
-*pioarduino* platform.) Pure ESP-IDF is the alternative: more control, more boilerplate.
+**✓ Done (M0): PlatformIO (VS Code) with the Arduino-ESP32 core 3.x.** The official
+`espressif32 @ 8.0.0` platform (core 3.3.12, pinned; v9 moves to core 4.0), board
+`waveshare_esp32_s3_zero`. ESP-IDF APIs (UART driver, `adc_oneshot`, FreeRTOS tasks, TinyUSB)
+are still available where the Arduino API is too limited. Details, USB modes per unit,
+warning flags and flashing: `docs/build.md`.
+
+Changes from the layout below: the console is shared by both units, so its parts live in
+`lib/core` (`console_line`, `command_table`, `console_shell`, `text_out`, `byte_ring`) and `lib/hal` (`console`,
+`console_port`, `build_info`), not in `src/board_a`. `scripts/` holds the build scripts.
 
 ```
 firmware/
@@ -227,6 +230,8 @@ C++ conventions: no heap allocation after startup, no exceptions, fixed-size arr
   because microsecond scheduling and `vTaskDelay` (1 ms tick) don't mix. Make sure
   the idle-task watchdog isn't watching core 1. In Arduino-ESP32 it normally isn't,
   but verify.
+* ✓ Arduino's `loop()` runs on core 0 (`ARDUINO_RUNNING_CORE=0` in `platformio.ini`; the
+  board definition's default is 1), so core 1 is free for the scanner.
 * **Handover:** the scanner fills `InputState` buffer *n*, then atomically publishes
   index *n*. Readers copy the latest published buffer. It is about 150 bytes, so the
   copy is trivial. A spinlock (`portMUX`) around the copy is fine too.
@@ -1065,7 +1070,8 @@ B never waits for A and works the same whether or not A is listening.
 * **Timing probe pins:** AUX0 toggles every scan tick, AUX1 is high during ADC, AUX2 during
   chain reads. Get a cheap 8-channel USB logic analyzer + PulseView (sigrok). For a first
   PCB it is the single most useful tool you can own.
-* **Status LED** (WS2812 on GPIO21):
+* **Status LED** (WS2812 on GPIO21), `docs/status_led.md`:
+  * Both: red, green, blue (200 ms each) at boot = firmware booted (self-test). ✓ M0
   * A: colour = master mode; slow blink = B absent; red flash = errors; white = zeroed, white blink = isolated binding mode.
   * B: green = link OK; amber blink = no heartbeat from A.
 
@@ -1094,7 +1100,7 @@ B never waits for A and works the same whether or not A is listening.
 
 | # | Goal | Done when |
 |---|---|---|
-| M0 | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B |
+| M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, selectors, filters) | unit tests green; `inputs` correct on the bench at full scan rate |
