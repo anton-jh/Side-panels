@@ -115,7 +115,8 @@ makes a wrong count easy to spot on the bench.
 
 Channel *n* ↔ **J5 pin (8 − n)**: Y0 = J5-8, Y1 = J5-7, …, Y7 = J5-1.
 E is tied to GND, so the mux is always enabled. Each J5 input has a 100 nF cap to GND
-(C12–C19), which will be fitted (§4.3). The master-mode switch is on **channel 7 = J5 pin 1**.
+(C12–C19), which will be fitted (§4.3). All eight channels are free for pots and joysticks
+(the master mode uses toggle switches on the chain, §7.2).
 
 ### 1.5 Rotary-switch phase line
 
@@ -327,7 +328,6 @@ command that reports per-channel noise (§10).
   impedance × 100 nF. That's ≤ 0.25 ms for a 10 k pot, ≤ 2.5 ms for a 100 k pot, both far too
   fast to feel. It would only matter for something switched very fast or with a very high
   source impedance (≫ 100 k), which nothing here is.
-* For the mode-switch ladder, the cap also simply holds the voltage during a contact gap.
 * **Throw away the first conversion** after switching, then average N.
 * Use ESP-IDF `adc_oneshot` + `adc_cali` (curve fitting), not Arduino `analogRead()`.
 
@@ -518,7 +518,7 @@ least every 10 ms. A lost frame at worst makes A see a 2-step jump, and the shor
 diff turns that into 2 pulses in the right direction, so no step is lost. Encoders are different: they can change
 faster than frames are sent, so they keep their cumulative counter.
 
-The master-mode switch is *not* a selector. It only needs its position (§7.2).
+The master-mode toggles are *not* selectors. Only their combined position is used (§7.2).
 
 Possible later sources, using the same interface: coded/BCD rotary switches, other
 resistor-ladder switches, zones on an analog axis.
@@ -674,27 +674,24 @@ every 1 ms:
   prev = {local, remote}
 ```
 
-### 7.2 Master-mode switch (12 positions with end stop, analog ladder, on A)
+### 7.2 Master-mode switches (two on-off-on toggles, on A)
 
 The master mode picks **which mapping** turns physical inputs into logical outputs (HID
 buttons, keys, axes). It does nothing else. What gets *reported* (positions, pulses) is
 decided separately by the filter switches (§7.3.1), so the filters work the same in every mode.
 
-It uses the **last analog input on board A: 4051 channel 7 = J5 pin 1** (§1.4). That leaves
-channels 0–6 on A for pots and joysticks.
+It is set with **two 3-position (on-off-on) toggle switches**, `MODE_HI` and `MODE_LO`, on
+board A's shift-register chain. Each uses two inputs, like any `toggle3` (§5.7), so 4 bits in
+all. No analog input is used, so all eight 4051 channels stay free for pots and joysticks.
 
-* Decode the position only: 12 bands around nominal voltages, thresholds at the midpoints,
-  plus hysteresis. No up/down pulses, no selector; the only consumer is the mode logic.
-* **Suggested ladder:** a string of 14 equal resistors from 3V3 to GND, with the switch
-  picking taps 1..12. That puts positions at k/14 · 3.3 V = 0.24 V … 2.83 V. The steps are
-  about 0.24 V (≈ 290 ADC counts) apart and stay clear of the ADC's non-linear ends.
-  Add a large pull-down (≈ 1 MΩ) on the wiper so that "between positions / open" drifts
-  toward 0 V, which is an invalid band. With the 100 nF cap fitted, the voltage simply holds
-  during a break-before-make gap, which is also fine.
-* Optional "learn" console command: record the actual voltage at each position and store
-  it in NVS. That avoids depending on resistor tolerances.
-* **Debounce:** stable ≥ **150 ms** before a mode change is accepted, so turning through
-  several positions doesn't flash through intermediate modes.
+* Each toggle decodes to 0, 1 or 2 (side 1 / centre / side 2). **Mode = 3 · `MODE_HI` +
+  `MODE_LO`**, so **9 modes** (0–8). No up/down pulses, no selector; the only consumer is
+  the mode logic.
+* Both contacts of one toggle active at once is an invalid reading (broken switch or
+  wiring): keep the previous mode and count it as an error (`stats`, red LED flash).
+* **Debounce:** the combined mode must be stable ≥ **150 ms** before a change is accepted.
+  Flipping a toggle end to end passes through centre, and changing both toggles is never
+  quite simultaneous, so this keeps the device from flashing through intermediate modes.
 
 **Mode transition:**
 1. Report **everything released**, with axes at the outgoing mode's neutral values, for
@@ -1058,7 +1055,7 @@ B never waits for A and works the same whether or not A is listening.
   * `link`: frames/s, CRC errors, COBS errors, last-seen, B's bootId/wiringHash
   * `stats`: scan rate, overruns, invalid rotary codes
   * `ident`: prints the name of any input that changes, so you can find which wire is which
-  * `cal`: interactive axis calibration and mode-ladder "learn", stored in NVS
+  * `cal`: interactive axis calibration, stored in NVS
   * `mode`: current mode, plus forcing a mode without turning the switch
 * **Bench sketch for rotary switches:** `firmware/bench/rotary12_nano` reads one rotary
   switch on an Arduino Nano, using this plan's scan schedule (§4.2) and decoder/debouncer
@@ -1121,7 +1118,7 @@ B never waits for A and works the same whether or not A is listening.
   position 6; this also blocks the phase-mix artefacts (§5.3). No end stops.
 * **Multi-position switches:** B sends positions only. A derives up/down from the previous
   vs the new position. Encoders keep cumulative counters (§5.4, §6).
-* **Master-mode switch:** 12 positions with an end stop, position only (§7.2).
+* **Master mode:** two on-off-on toggles, 3 × 3 = 9 modes, position only (§7.2).
 * **Pulses:** central minimum of 100 ms on / 100 ms off (§7.5).
 * **HID:** one joystick per unit (JA, JB) with 128 buttons each, plus keyboard (§7.6).
 * **Master mode vs filters:** the master mode only picks the mapping. On-off **filter
@@ -1148,7 +1145,8 @@ B never waits for A and works the same whether or not A is listening.
 * **Encoder acceleration:** yes, for encoders driving virtual axes; configured per binding (§7.4.1).
 * **Mapping changes** are made in code and flashed; no runtime configuration (§14 keeps the
   idea parked).
-* **Master-mode switch** is on A's last analog input, channel 7 (§7.2).
+* **Master-mode toggles** are on A's shift-register chain (4 bits); all 8 analog channels
+  are free (§7.2).
 * **Rotary phase shares ADDR2** (GPIO1; ADDR0 is GPIO3, so the traces don't cross). PL = GPIO4,
   CP = GPIO5, Q7 = GPIO6, analog = GPIO7 = ADC1_CH6. GPIO8–13 are AUX5–AUX0 on the expansion
   header J4 (§1.1, §1.5).
@@ -1164,7 +1162,7 @@ B never waits for A and works the same whether or not A is listening.
   plugged in.** Programming B with only B on USB (powering A over the Cat5) is fine. If you
   ever want both on USB at once for debugging, use a "data-only" patch cable with just the
   two +5V wires (pins 4 and 7) cut; the GND wires can stay.
-* **Current hardware:** A has 3 rotaries, the mode switch and 1 encoder. B has 1 rotary and a
+* **Current hardware:** A has 3 rotaries, the two mode toggles and 1 encoder. B has 1 rotary and a
   few encoders. Counts will change, so everything comes from the wiring tables, with
   compile-time checks against the board's limits (4 rotaries, 32 encoders, 8 bits per module,
   `kMaxModules` modules, 128 buttons).

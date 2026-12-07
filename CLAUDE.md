@@ -63,7 +63,7 @@ ESP32-S3-Zero pin map (both boards):
 Weird rotary switches: 12 positions, 7 contacts, rotate infinitely (no end stops), make-before-break with a very wide wiper. Read in two phases (pin 1 pulled up / pin 1 sunk via the transistor). Transition readings are either garbage or one of the two adjacent positions, so a short debounce (~20 ms, tuned on the bench) is enough. Exception: halfway between 12 and 1 the contacts give the real code of position 6 for as long as the knob sits there, so non-adjacent jumps need a long stable time (~1 s, also blocks phase-mix artefacts).
 
 Board A also has these system switches:
-- Master-mode switch: 12 positions with end stop, resistor ladder on the last 4051 channel (7). It selects which mapping is used.
+- Master-mode switches: two 3-position (on-off-on) toggle switches on shift-register inputs, 3 × 3 = 9 modes. They select which mapping is used. All eight 4051 channels are free for pots/joysticks.
 - Filter switches (on-off): show/hide absolute switch positions, show/hide up/down pulses. More may come later.
 - Zero switch (on-off-on): one side zeroes everything and re-reports the current state when returned; the other side is an "isolated binding mode" (each logical button pressed and released in it gives one pulse).
 
