@@ -168,9 +168,10 @@ firmware/
   lib/
     core/                   # PURE C++, no ESP32 headers, unit-tested on the PC
       bits.h                #   fixed-size bitset helpers
-      debounce.*            #   digital debouncer
-      quadrature.*          #   encoder decoder
-      rotary12.*            #   decoder for the 7-contact rotary switch
+      scan_time.h           #   ✓ Micros: µs since boot, the time type passed into lib/core
+      debounce.h            #   ✓ digital debouncer
+      quadrature.*          #   ✓ encoder decoder
+      rotary12.*            #   ✓ decoder for the 7-contact rotary switch
       selector.*            #   multi-position switch: debounced position, up/down from position change
       analog_filter.*       #   oversample / median / 1-euro / hysteresis
       input_state.h         #   THE shared data contract (A local, A remote, B)
@@ -342,6 +343,12 @@ command that reports per-channel noise (§10).
 
 ### 5.1 Digital debouncing
 
+**✓ Done (hardware-free part): `lib/core/debounce.h`, `docs/debounce.md`.** Changes from below:
+times are `Micros` (µs since boot, 64-bit, `lib/core/scan_time.h`). One timing per bank for now;
+the per-input-class override comes with the wiring table (M3). The first update after boot is
+taken as the stable state as it is. A change that holds through the lockout is accepted when
+the lockout ends.
+
 There is one debouncer per logical bit: 8 per module, so 64–80 per board.
 Parameters are **in time, not samples**, so they stay correct if the scan rate is
 changed (for example dropping to 5 kHz).
@@ -369,6 +376,14 @@ work, which is almost always none.
 
 ### 5.2 Encoders (on the shift chain)
 
+**✓ Done (hardware-free part): `lib/core/quadrature.*`, `docs/encoders.md`.** Changes from below:
+instead of a fixed full-step table, one rule covers 4, 2 and 1 steps per detent (sum the ±1
+steps, count at a detent state: "both contacts open"; with 2 steps also "both closed"; with 1,
+every state). Steps per detent other than 1/2/4 don't compile. The `inputs` view (M3) shows
+the raw A/B changes per click from the raw bits. A missed state (both contacts changed
+between samples) is counted as a diagnostic. **Velocity moved to M6** (§7.4.1): A sees B's encoders only as counters, so
+velocity is computed from counters on A, the same way for both units.
+
 * **No time-based debounce.** Use the standard Gray-code state machine, the same idea as
   `src/sketch_dec20a`, but polled instead of interrupt-driven. Use the variant that only
   counts when the encoder arrives at a **detent state** (for example the well-known
@@ -387,10 +402,16 @@ work, which is almost always none.
 * **Is 10 kHz fast enough?** A 24-detent encoder spun hard by hand at about 5 rev/s gives
   480 transitions/s, about 2 ms apart on average and maybe 0.5 ms for the shortest phase.
   10 kHz gives ≥ 5 samples per state. 5 kHz would also work.
-* The encoder decoder also tracks **velocity** (clicks per second, smoothed), used for
-  acceleration in mappings (§7.4.1).
+* **Velocity** (clicks per second, smoothed) for acceleration is computed on A in the mapping
+  (§7.4.1, M6), from the cumulative counters, not in the decoder.
 
 ### 5.3 The 7-contact 12-position rotary switch
+
+**✓ Done (hardware-free part): `lib/core/rotary12.*`, `docs/rotary12.md`.** Ported from the bench
+sketch. Changes from below: a sample is a `Rotary12Sample {phase1, phase2}` pair instead of a
+12-bit code; `kRotaryStableTime`/`kRotaryJumpStableTime` are the fields of `Rotary12Timing`;
+the position is `std::optional<uint8_t>` inside `lib/core` (−1 only in `InputState`). Pairing
+phase-1/phase-2 reads stays in the scanner (M3).
 
 For each rotary switch *k*, the scanner keeps the last 6-bit sample from phase 1 (`p1`) and
 from phase 2 (`p2`), with pins 1..6 as bits 0..5 and raw levels (1 = high). Whenever a new
@@ -928,7 +949,7 @@ Semantics, kept intentionally simple:
 | 1. Direct | `m.axis(out, m.analog(in).cal()…)` | none | Logical axis = calibrated physical axis, with optional deadzone, curve, invert, range. |
 | 2. Integral of a physical axis | `RateAxis::integrate(m, signal)` | value | Each frame: `value += rate(signal) × maxSpeed × dt`, clamped to the axis range. A deadzone around the centre means "stick at rest = axis stays put". A curve gives fine control near centre and fast movement at full deflection. |
 | 3. Integral of buttons | `RateAxis::integrate(m, upInput, downInput)` | value | Same integrator, rate = +1 / −1 / 0 from two buttons (both = 0). Optional ramp: speed grows the longer a button is held. |
-| (Steps) | `StepAxis::step(m, enc)` | value | Step per encoder click. With **acceleration** enabled per binding, the step grows with spin speed: slow turning gives fine steps, a fast spin covers the range quickly. Pulse outputs are not accelerated, since they're capped at 5/s anyway (§7.5). |
+| (Steps) | `StepAxis::step(m, enc)` | value | Step per encoder click. With **acceleration** enabled per binding, the step grows with spin speed: slow turning gives fine steps, a fast spin covers the range quickly. Spin speed (velocity) is computed here from the cumulative counter and the frame time, so local and remote encoders behave the same. Pulse outputs are not accelerated, since they're capped at 5/s anyway (§7.5). |
 
 * `maxSpeed` is in "full range per second", so `0.5` means "2 s from end to end at full
   deflection". `dt` comes from `Map`, so the speed doesn't depend on the loop rate.
@@ -1103,10 +1124,10 @@ B never waits for A and works the same whether or not A is listening.
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
-| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, selectors, filters) | unit tests green; `inputs` correct on the bench at full scan rate |
+| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, selectors, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders done and tested (§5.1–5.3). |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud |
-| M6 | Mapping API, pulse engine, master-mode, filter and zero switches | first real game profile works end-to-end |
+| M6 | Mapping API, pulse engine, master-mode, filter and zero switches, encoder velocity | first real game profile works end-to-end |
 | M7 | Polish | calibration in NVS, LED codes, more profiles, optional SPI/DMA chain read |
 
 ---
