@@ -172,8 +172,9 @@ firmware/
       debounce.h            #   ✓ digital debouncer
       quadrature.*          #   ✓ encoder decoder
       rotary12.*            #   ✓ decoder for the 7-contact rotary switch
-      selector.*            #   multi-position switch: debounced position, up/down from position change
-      analog_filter.*       #   oversample / median / 1-euro / hysteresis
+      selector.*            #   multi-position switch: up/down from position change (moved to M6, §5.4)
+      analog_filter.*       #   ✓ median / 1-euro / hysteresis (oversampling is in hal)
+      one_euro_filter.*     #   ✓ One Euro filter
       input_state.h         #   THE shared data contract (A local, A remote, B)
       link_protocol.*       #   COBS, CRC-16, frame structs
       wiring_types.h        #   EncoderDef, RotaryDef, Toggle3Def, …
@@ -524,6 +525,9 @@ the ones listed in the wiring table.
 
 ### 5.4 Selectors: position plus up/down pulses
 
+**Moved to M6.** Selectors are mapping-side (unit A only), and their up/down steps belong with
+re-baselining on master-mode change and on B's return, so they are built with the mapping engine.
+
 A **Selector** is a mapping-side abstraction (on board A) for "a switch with more than one
 stable position". It gives a mode both the **actual position** and **up/down pulses**. It
 needs nothing but a debounced position:
@@ -550,6 +554,13 @@ Possible later sources, using the same interface: coded/BCD rotary switches, oth
 resistor-ladder switches, zones on an analog axis.
 
 ### 5.5 Analog stabilisation (value filtering)
+
+**✓ Done (hardware-free part): `lib/core/analog_filter.*`, `lib/core/one_euro_filter.*`,
+`docs/analog_filter.md`.** Changes from below: steps 2–4 are in `lib/core` and work in
+millivolts; step 1 and the `adc_cali` conversion of step 5 happen in hal (M2) before the filter,
+so the hysteresis is 3 **mV** (about 4 counts), not 3 counts. Floats are single precision only
+(`-Wdouble-promotion` added to the strict flags). The One Euro defaults (1 Hz, β 0.005,
+1 Hz) are starting values to tune in M2. Out-of-order timestamps are refused and counted.
 
 This is separate from electrical settling (§4.3), which is about getting a *correct* sample.
 Here the goal is a *stable, low-latency* value:
@@ -1124,10 +1135,10 @@ B never waits for A and works the same whether or not A is listening.
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
-| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, selectors, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders done and tested (§5.1–5.3). |
+| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders and the analog filter done and tested (§5.1–5.3, §5.5). Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud |
-| M6 | Mapping API, pulse engine, master-mode, filter and zero switches, encoder velocity | first real game profile works end-to-end |
+| M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |
 | M7 | Polish | calibration in NVS, LED codes, more profiles, optional SPI/DMA chain read |
 
 ---

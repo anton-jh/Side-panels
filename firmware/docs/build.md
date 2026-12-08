@@ -38,6 +38,9 @@ specific flag beats a group flag like `-Wextra`, so the list re-enables them one
 - `src/` and `test/`: `build_src_flags = ${strict.flags}`.
 - `lib/core`, `lib/hal`: `library.json` runs `scripts/strict_warnings.py`, which appends the same list.
 - The framework and third-party code keep their own flags.
+- `-Wdouble-promotion`: the S3's FPU does single precision only, so an accidental `double`
+  (a literal without `f`, a `float` passed to `printf`) would be slow software math. With
+  `-Werror` it is a build error.
 
 ## Version stamp
 
