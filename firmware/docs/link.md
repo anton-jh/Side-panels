@@ -29,7 +29,7 @@ COBS( type | seq | payload | CRC-16 ) 0x00
 | Field | Bytes | Note |
 |---|---|---|
 | bootId | 4 | random per boot; a change means unit B rebooted |
-| wiringHash | 4 | hash of the scanner part of unit B's wiring table (computed from M3; 0 until then) |
+| wiringHash | 4 | hash of the scanner part of unit B's wiring table (`docs/wiring.md`) |
 | buildId | 4 | `docs/build.md` |
 | flags | 1 | bit 0 = ready (debouncers and filters have filled) |
 | numModules | 1 | 1–12 |

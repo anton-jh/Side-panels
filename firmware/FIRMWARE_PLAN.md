@@ -182,7 +182,9 @@ firmware/
       state_sender.*        #   ✓ when B sends (changed / 2 ms / 10 ms)
       link_presence.h       #   ✓ present = valid frame within the timeout
       remote_input.*        #   ✓ A's view of B: neutral when absent, session counter
-      wiring_types.h        #   EncoderDef, RotaryDef, Toggle3Def, …
+      wiring_types.h        #   ✓ Terminal, EncoderDef, RotaryDef, ScannerWiring, checks, hash (Toggle3Def … with the mapping part)
+      scan_schedule.*       #   ✓ when to read, under which mux channel (§4.2)
+      input_processor.*     #   ✓ raw reads → debouncers/decoders/filters → InputState
     hal/                    # ESP32-specific, shared by A and B
       hw_pins.h             #   §1.1
       shift_chain.*         #   8 × N-bit chain read (bit-bang first, SPI later)
@@ -285,6 +287,15 @@ shifting reloads the registers.
 
 ### 4.2 Scan schedule (address, phase, settle)
 
+**✓ Done (hardware-free part): `lib/core/scan_schedule.*`, `lib/core/input_processor.*`,
+`docs/scanner.md`.** The timed task on core 1 stays in hal (M1–M3). Changes from below: the
+first poll only starts the clock, so the first read is a whole tick after the mux was set. An
+overrun is a tick a whole period late or more; smaller lateness stays on the grid. The channel
+sequence continues after an overrun. A rotary pair is the last read before a phase change plus
+the first read after it (100 µs apart), so there are two pairs per frame, one every 1.2 ms,
+which keeps phase mixes rare. The processor also takes the analog readings and fills
+`InputState`; `ready` = 50 ms since the first chain read.
+
 ADDR0–2 drive the 4051, and ADDR2 also sets the rotary phase (§1.5).
 After any change, things need time to settle (mux output, cable capacitance, BJT turn-off
 storage time, 10 k pull-ups charging cable capacitance). Key idea: **change
@@ -351,8 +362,8 @@ command that reports per-channel noise (§10).
 
 **✓ Done (hardware-free part): `lib/core/debounce.h`, `docs/debounce.md`.** Changes from below:
 times are `Micros` (µs since boot, 64-bit, `lib/core/scan_time.h`). One timing per bank for now;
-the per-input-class override comes with the wiring table (M3). The first update after boot is
-taken as the stable state as it is. A change that holds through the lockout is accepted when
+the per-input-class override is not built yet: it needs the input kinds of the wiring table's
+mapping part (M4). The first update after boot is taken as the stable state as it is. A change that holds through the lockout is accepted when
 the lockout ends.
 
 There is one debouncer per logical bit: 8 per module, so 64–80 per board.
@@ -417,7 +428,7 @@ velocity is computed from counters on A, the same way for both units.
 sketch. Changes from below: a sample is a `Rotary12Sample {phase1, phase2}` pair instead of a
 12-bit code; `kRotaryStableTime`/`kRotaryJumpStableTime` are the fields of `Rotary12Timing`;
 the position is `std::optional<uint8_t>` inside `lib/core` (−1 only in `InputState`). Pairing
-phase-1/phase-2 reads stays in the scanner (M3).
+phase-1/phase-2 reads is in `lib/core/input_processor.*` (§4.2).
 
 For each rotary switch *k*, the scanner keeps the last 6-bit sample from phase 1 (`p1`) and
 from phase 2 (`p2`), with pins 1..6 as bits 0..5 and raw levels (1 = high). Whenever a new
@@ -591,7 +602,7 @@ by `buildId` (commit hash + dirty bit, `docs/build.md`), so A warns when B runs 
 type. The diagnostics are a struct of five wrapping `uint16_t` totals: invalid rotary codes,
 encoder skipped states, analog out-of-order samples, scan overruns, link RX errors. A treats
 B's state as unusable until `ready` (`RemoteInput::current()` returns nothing). `wiringHash`
-is carried but computed only in M3, with the wiring tables.
+is the hash of the scanner part of the wiring table (§5.7).
 
 ```cpp
 struct InputState {
@@ -626,6 +637,15 @@ while the real chain length is still undecided.
 Until then, A treats the state as not valid yet.
 
 ### 5.7 Wiring config (`config/wiring_a.h`, `config/wiring_b.h`)
+
+**✓ Done (scanner part): `lib/core/wiring_types.h`, `config/wiring_*.h`, `docs/wiring.md`.**
+Changes from below: the scanner part is one `ScannerWiring` per unit (`kScanner` in namespace
+`wiring_a`/`wiring_b`); `EncoderDef` carries a `QuadratureConfig`; analog channels are
+`AnalogUse::Used`/`Unused` (unused ones read 0, so a floating input can't make B send all the
+time). `M1`…`M12` and `T()` are in namespace `terminals`. Each file checks itself with
+`static_assert(wiringIsValid(kScanner))`. `wiringHash` is FNV-1a over the scanner part. The
+tables are still empty (`numModules = 10`, no encoders, rotaries or analog), until the
+terminals are known. The mapping part (`ButtonId`, kinds, `Toggle3Def`, names) comes with M4.
 
 This is where you describe what is physically connected where. It exists so that the
 scanner knows which bits are encoder pairs, rotary switches, etc., and so that mappings can
@@ -1158,7 +1178,7 @@ B never waits for A and works the same whether or not A is listening.
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
-| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders and the analog filter done and tested (§5.1–5.3, §5.5). Selectors moved to M6. |
+| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
 | M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |

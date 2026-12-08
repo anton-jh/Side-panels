@@ -15,10 +15,10 @@ Latency is about the confirm time. Times are in microseconds, not samples, so th
 
 The first update after boot is taken as the stable state as it is: no edges, no lockout.
 
-Input and output are logical levels (1 = active): one byte per module in chain order, bit 7 = J1 pin 1 (FIRMWARE_PLAN.md §1.2). The caller inverts the raw chain bits (raw 0 = active) before passing them in.
+Input and output are logical levels (1 = active): one byte per module in chain order, bit 7 = J1 pin 1 (FIRMWARE_PLAN.md §1.2). The input processor inverts the raw chain bits (raw 0 = active) before passing them in (`docs/scanner.md`).
 
 Cost: each update XORs every byte with its stable byte. Only bits that differ, or differed in the previous update, need any work, which is almost always none.
 
-One timing applies to a whole bank. Per-input timing (e.g. a longer lockout for old toggle switches) comes with the wiring table.
+One timing applies to a whole bank; there is no per-input timing (e.g. a longer lockout for old toggle switches).
 
 Code: `lib/core/debounce.h` (`DebounceBank`, `DebounceTiming`). Time type: `lib/core/scan_time.h` (`Micros`, microseconds since boot, 64-bit). Tests: `test/test_debounce`.

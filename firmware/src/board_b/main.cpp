@@ -4,6 +4,8 @@
 
 #include "console.h"
 #include "status_led.h"
+// Including the wiring tables runs their compile-time checks.
+#include "wiring_b.h"
 
 namespace {
 
