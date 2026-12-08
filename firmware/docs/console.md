@@ -21,6 +21,32 @@ Debug console on USB, on both units: `pio device monitor`.
 | `help` | all commands |
 | `version` | unit (A/B), firmware (commit hash, `-dirty` if built from uncommitted changes, `-dirty?` if git couldn't tell), build time, Arduino core and ESP-IDF versions |
 | `stats` | uptime and the console's error counters (below) |
+| `hid` | unit A only: USB HID status and the test outputs; sets test outputs (below) |
+
+## `hid` (unit A)
+
+Until a mode maps the inputs, the HID outputs are set by hand here (`docs/usb_hid.md`).
+
+| Command | Does |
+|---|---|
+| `hid` | status (below) |
+| `hid btn <ja\|jb> <1-128> <on\|off>` | presses or releases a joystick button |
+| `hid axis <ja\|jb> <x\|y\|z\|rx\|ry\|rz\|slider\|dial> <0-32767>` | sets an axis; 16384 is centre |
+| `hid hat <ja\|jb> <direction>` | `up`, `up-right`, `right`, `down-right`, `down`, `down-left`, `left`, `up-left`, `centre` |
+| `hid key <usage> <on\|off>` | presses or releases a key: HID usage `0x04`–`0xe7`, hex or decimal (`0x04` = A, `0xe0` = left Ctrl) |
+| `hid clear` | everything released, axes centred, hats centred |
+
+Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
+
+| Label | Shows |
+|---|---|
+| `hid_registered` | the HID interface is in the USB configuration; `no` means no HID at all |
+| `usb_mounted` | a PC has configured the device |
+| `usb_suspended` | the PC has suspended the bus (sleep) |
+| `hid_sent` | reports the endpoint accepted |
+| `hid_refused` | reports the endpoint refused; they are retried. Should stay 0. |
+| `ja buttons`, `ja axes`, `ja hat`, … | the test outputs per joystick; pressed buttons as ranges (`1-8 12`) |
+| `keys` | keys held down, as HID usages |
 
 ## Error lines
 
@@ -53,3 +79,4 @@ Debug console on USB, on both units: `pio device monitor`.
 - `lib/hal/console_port.*`: `Serial` without blocking; turns `'\n'` into CRLF.
 - `lib/hal/console.*`: ties them together and owns `help`, `version` and `stats`. Unit-specific
   commands are added with `Console::add`.
+- `src/board_a/hid_test_command.*`: the `hid` command.

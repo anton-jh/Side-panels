@@ -160,7 +160,11 @@ warning flags and flashing: `docs/build.md`.
 
 Changes from the layout below: the console is shared by both units, so its parts live in
 `lib/core` (`console_line`, `command_table`, `console_shell`, `text_out`, `byte_ring`) and `lib/hal` (`console`,
-`console_port`, `build_info`), not in `src/board_a`. `scripts/` holds the build scripts.
+`console_port`, `build_info`), not in `src/board_a`. `scripts/` holds the build scripts. The HID output
+types, descriptor and report sender are in `lib/core` so they can be tested (`joystick_outputs`,
+`keyboard_outputs`, `hid_outputs` instead of `outputs.h`, `hid_reports`, `hid_report_sender`, `hid_names`);
+`src/board_a` has the USB glue (`usb_hid`, `usb_descriptors`, `usb_identity.h`, `usb_stack.h`) and the
+`hid` console command (`hid_test_command`).
 
 ```
 firmware/
@@ -195,7 +199,7 @@ firmware/
   src/
     board_a/
       main.cpp
-      usb_hid.*             #   descriptors + report sending
+      usb_hid.*             #   ✓ HID interface + report sending (descriptor and sender in lib/core)
       outputs.h             #   Outputs struct (JA, JB, keyboard)
       mapping/              #   Map API, pulse engine, helpers
       modes/                #   one file per master mode
@@ -1047,7 +1051,17 @@ longer than one or two frames. A 1 ms pulse is invisible to them. So:
 
 ### 7.6 USB HID
 
-**(assumption)** Windows and DirectInput-style games. Composite USB device:
+**✓ Done (hardware-free part and USB glue): `lib/core/hid_*`, `joystick_outputs.*`, `keyboard_outputs.*`,
+`src/board_a/usb_*`, `docs/usb_hid.md`.** Not yet tried on hardware. Outputs come from the console `hid`
+command until a mode maps the inputs. Changes from below: one hat per joystick, in its own byte (so all 128
+buttons stay); keyboard is 6KRO; axes are 0–32767 in 16-bit fields; report IDs 1 = JA, 2 = JB, 3 = JA2,
+4 = JB2, 5 = keyboard, collections in that order. USB identity: `1209:0001`, "Side Panel" by "anton-jh",
+fixed serial number `1`. All joysticks show the same name: DirectInput uses one name per VID/PID, so
+separate names aren't possible. The Arduino USB library is not used (its `SendReport` waits for the host):
+the interface is registered with the core's TinyUSB hooks and reports go to `tud_hid_n_report()` directly.
+Reports are sent from `loop()` for now; the 1 kHz loop of §7.1 comes with M6.
+
+Windows and DirectInput-style games. Composite USB device:
 
 | Interface / collection | Content |
 |---|---|
@@ -1063,8 +1077,7 @@ axes per joystick (the DirectInput maximum) covers A's 7 free analog channels an
 disappeared and came back, Windows would see a different device, and games could lose or
 reorder their bindings.
 
-Decide before freezing the descriptor: does either joystick need a hat switch (POV)? It costs
-1 byte and can't easily be added later without breaking bindings.
+✓ Each joystick has one 8-way hat switch (POV), in its own byte.
 
 **Optional second controller, per side** (JA2 and/or JB2), for when a unit's bindings really
 don't fit in 128 buttons. Two independent compile-time constants, both **1** by default:
@@ -1134,6 +1147,7 @@ B never waits for A and works the same whether or not A is listening.
   * `analog`: per-channel mV, noise (min/max/stddev over 1 s), with the settle time adjustable live
   * `link`: frames/s, CRC errors, COBS errors, last-seen, B's bootId/wiringHash
   * `stats`: scan rate, overruns, invalid rotary codes
+  * `hid` (A): USB HID status; sets test outputs by hand (✓, `docs/console.md`)
   * `ident`: prints the name of any input that changes, so you can find which wire is which
   * `cal`: interactive axis calibration, stored in NVS
   * `mode`: current mode, plus forcing a mode without turning the switch
@@ -1179,7 +1193,7 @@ B never waits for A and works the same whether or not A is listening.
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
-| M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester |
+| M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6); not yet tried on hardware. The 1:1 mode remains (needs the scanner). |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
 | M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |
 | M7 | Polish | calibration in NVS, LED codes, more profiles, optional SPI/DMA chain read |
@@ -1201,7 +1215,8 @@ B never waits for A and works the same whether or not A is listening.
   vs the new position. Encoders keep cumulative counters (§5.4, §6).
 * **Master mode:** two on-off-on toggles, 3 × 3 = 9 modes, position only (§7.2).
 * **Pulses:** central minimum of 100 ms on / 100 ms off (§7.5).
-* **HID:** one joystick per unit (JA, JB) with 128 buttons each, plus keyboard (§7.6).
+* **HID:** one joystick per unit (JA, JB) with 128 buttons, 8 axes and one hat each, plus a 6KRO
+  keyboard. USB identity `1209:0001`, "Side Panel" by "anton-jh"; all joysticks share that name (§7.6).
 * **Master mode vs filters:** the master mode only picks the mapping. On-off **filter
   switches** (show positions, show up/down pulses, more later) decide what gets reported, in
   every mode (§7.2, §7.3.1). Encoder pulses are always reported and have no filter.
@@ -1250,7 +1265,7 @@ B never waits for A and works the same whether or not A is listening.
 
 ### Still open
 
-1. **Hat switch** on JA/JB: wanted? It has to be decided before the descriptor is frozen (§7.6).
+None right now.
 
 ---
 
