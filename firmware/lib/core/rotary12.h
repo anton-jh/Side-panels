@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "input_state.h"
 #include "scan_time.h"
 
 // Defaults from FIRMWARE_PLAN.md §5.3; docs/rotary12.md.
@@ -27,7 +28,7 @@ struct Rotary12Sample {
 // Positions are 0..11 for positions 1..12.
 class Rotary12 {
 public:
-    static constexpr uint8_t kPositions = 12;
+    static constexpr uint8_t kPositions = kRotaryPositions;
 
     explicit Rotary12(Rotary12Timing timing = {});
 

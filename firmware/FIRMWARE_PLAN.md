@@ -175,8 +175,13 @@ firmware/
       selector.*            #   multi-position switch: up/down from position change (moved to M6, §5.4)
       analog_filter.*       #   ✓ median / 1-euro / hysteresis (oversampling is in hal)
       one_euro_filter.*     #   ✓ One Euro filter
-      input_state.h         #   THE shared data contract (A local, A remote, B)
-      link_protocol.*       #   COBS, CRC-16, frame structs
+      input_state.h         #   ✓ THE shared data contract (A local, A remote, B)
+      crc16.*, cobs.*       #   ✓ link checksum and framing
+      link_frame.*          #   ✓ frame encoder and byte-by-byte receiver
+      link_messages.*       #   ✓ STATE and HEARTBEAT payloads
+      state_sender.*        #   ✓ when B sends (changed / 2 ms / 10 ms)
+      link_presence.h       #   ✓ present = valid frame within the timeout
+      remote_input.*        #   ✓ A's view of B: neutral when absent, session counter
       wiring_types.h        #   EncoderDef, RotaryDef, Toggle3Def, …
     hal/                    # ESP32-specific, shared by A and B
       hw_pins.h             #   §1.1
@@ -223,7 +228,7 @@ C++ conventions: no heap allocation after startup, no exceptions, fixed-size arr
 | Scanner (shift chain, mux, ADC, rotary phase) | **core 1**, dedicated busy-loop task | yes | 10 kHz digital, ~400 Hz per analog channel |
 | Input processing (debounce, decoders, filters) | core 1, inline in the scanner | yes | same |
 | `InputState` publish | core 1 → core 0 via double buffer | yes | 1 kHz |
-| Link TX (B) / Link RX (A) | core 0 | yes | ≤ 500 Hz + 100 Hz heartbeat |
+| Link TX (B) / Link RX (A) | core 0 | yes | ≤ 500 Hz + 50 Hz heartbeat |
 | Mapping + pulse engine + zero gate | core 0 (A only) | no | 1 kHz |
 | USB HID (TinyUSB) | core 0 (A only) | no | 1 kHz (USB full speed, bInterval = 1) |
 | Console, LED | core 0, low priority | yes | ~10–50 Hz |
@@ -579,6 +584,15 @@ Here the goal is a *stable, low-latency* value:
 
 ### 5.6 `InputState`: the shared contract
 
+**✓ Done: `lib/core/input_state.h`, `docs/link.md`.** Changes from below: `fwVersion` is replaced
+by `buildId` (commit hash + dirty bit, `docs/build.md`), so A warns when B runs another build.
+`flags` is a `bool ready` in the struct and one bit on the wire. `board` is
+`std::array<uint8_t, kMaxModules>` in chain order (the debouncer's layout), not a `Bits<>`
+type. The diagnostics are a struct of five wrapping `uint16_t` totals: invalid rotary codes,
+encoder skipped states, analog out-of-order samples, scan overruns, link RX errors. A treats
+B's state as unusable until `ready` (`RemoteInput::current()` returns nothing). `wiringHash`
+is carried but computed only in M3, with the wiring tables.
+
 ```cpp
 struct InputState {
     // header
@@ -655,6 +669,15 @@ only uses the scanner part of its own file.
 ---
 
 ## 6. Link protocol (shared)
+
+**✓ Done (hardware-free part): `lib/core` link files, `docs/link.md`.** The UART driver and
+wiring it into `main.cpp` stay in M5. Changes from below: the HEARTBEAT payload is just
+`buildId` for now (master mode, zero state and LED commands come with M6). B counts A as absent
+after 100 ms without a heartbeat. `RemoteInput::session()` counts up on every appearance,
+return or reboot of B, and the mapping re-baselines when it changes; "`remote.present = false`"
+below is `RemoteInput::current()` returning nothing. Lost frames are counted from `seq` gaps.
+An empty frame (`0x00 0x00`) is ignored, not counted. The STATE payload is 45 bytes + 1 per
+module + 2 per encoder (≤ 121; 127 on the wire). Latency recomputed in `docs/link.md`: ≈ 3–7 ms.
 
 **Physical:** UART1, 8N1, start at **1 Mbaud**. That's fine for 2 m of twisted pair with
 100 Ω source termination, which is what R2/R3 effectively are. The error counters (§10)
@@ -1137,7 +1160,7 @@ B never waits for A and works the same whether or not A is listening.
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders and the analog filter done and tested (§5.1–5.3, §5.5). Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester |
-| M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud |
+| M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
 | M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |
 | M7 | Polish | calibration in NVS, LED codes, more profiles, optional SPI/DMA chain read |
 

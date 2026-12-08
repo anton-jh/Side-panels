@@ -1,4 +1,4 @@
-# Writes build_info_generated.h (git hash + build time) into the build directory.
+# Writes build_info_generated.h (git hash, build id, build time) into the build directory.
 # Only the file that includes it recompiles when it changes. See docs/build.md.
 
 import datetime
@@ -25,11 +25,15 @@ def git(*args):
 commit = git("rev-parse", "--short=10", "HEAD")
 if commit is None:
     version = "unknown"
+    build_id = 0
 else:
     # Only changes inside firmware/ count as dirty. "-dirty?" = couldn't tell.
     status = git("status", "--porcelain", "--", ".")
     suffix = "-dirty?" if status is None else ("-dirty" if status else "")
     version = commit + suffix
+    # Sent over the link so unit A can warn when unit B runs another build: the first 7 hex
+    # digits of the commit (28 bits), bit 31 = dirty.
+    build_id = int(commit[:7], 16) | (0x80000000 if suffix else 0)
 
 build_time = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -38,6 +42,7 @@ os.makedirs(out_dir, exist_ok=True)
 header = (
     "#pragma once\n"
     f'#define FW_GIT_VERSION "{version}"\n'
+    f"#define FW_BUILD_ID 0x{build_id:08X}u\n"
     f'#define FW_BUILD_TIME "{build_time}"\n'
 )
 path = os.path.join(out_dir, "build_info_generated.h")

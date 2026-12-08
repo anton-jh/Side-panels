@@ -48,6 +48,10 @@ specific flag beats a group flag like `-Wextra`, so the list re-enables them one
 directory: the short commit hash, `-dirty` if anything under `firmware/` is uncommitted, and the
 build time. Only `lib/hal/build_info.cpp` includes it. The console `version` command shows it.
 
+It also writes the **build id**: the first 7 hex digits of the commit as a number, with bit 31
+set for a dirty build, or when git couldn't tell (`-dirty?`); 0 without git. Both units send it over the link, so unit A can warn
+when unit B runs a different build (`docs/link.md`).
+
 ## Flashing
 
 Always ask before flashing, and mind the power rule in the root `CLAUDE.md`: never have both
