@@ -20,11 +20,13 @@ The value filter that comes after this is in `docs/analog_filter.md`.
 - If the calibration can't be set up, mV are a linear estimate (0–4095 → 0–3100 mV) and the console shows `adc_cali no`.
 - A failed conversion is left out of the average and counted (`adc_errors`). A visit where all 4 fail reads 0.
 - AUX1 (GPIO12, J4) is high during each visit's conversions, for a logic analyzer.
+- Measured on unit A: a visit takes about **230 µs** (about 46 µs per oneshot conversion). That is more than one 100 µs scanner tick, so the scanner (M3) can't do a whole visit inside a tick as FIRMWARE_PLAN.md §4.2 assumes.
 
 ## Settle time
 
 - In the scanner the ADC runs on the last tick of a slot, 2–3 ticks (200–300 µs) after the channel switch, so settling is covered by the schedule (`docs/scanner.md`).
 - The `analog` command switches and converts back to back with a set wait in between (`analog settle`, default 20 µs), to show how much margin the schedule leaves.
+- Measured on unit A: readings at 0 µs and 200 µs settle are the same. The discarded first conversion alone is more than enough settling.
 - Test for too short a settle: one channel at 3.3 V next to one at GND, in the scanner's channel order (0, 1, 3, 2, 6, 7, 5, 4). The grounded channel's reading rises when settling is too short.
 
 ## Who reads the ADC

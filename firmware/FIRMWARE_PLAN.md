@@ -358,6 +358,10 @@ command that reports per-channel noise (§10).
 **✓ Done: `lib/hal/mux_adc.*`, `docs/analog.md`.** The `analog` console command measures noise
 and settling with an adjustable settle time. If the ADC calibration can't be set up, mV are a
 linear estimate and the console says so. Filter tuning (§5.5) moves to M3, at the real scan rate.
+Measured on unit A: a channel visit (5 oneshot conversions) takes about 230 µs, more than a whole
+100 µs tick, so M3 must change how the ADC fits into the schedule (continuous/DMA mode, or spread
+the conversions over ticks). No extra settle wait is needed: 0 µs reads the same as 200 µs. A 10 k
+pot at rest reads with about 0.7 mV standard deviation.
 
 * **The 100 nF caps (C12–C19) will be fitted.** When the mux switches, the 4051 output node
   (a few tens of pF) charges from the 100 nF reservoir through about 200 Ω of mux on-resistance.
