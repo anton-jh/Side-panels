@@ -2,7 +2,9 @@
 
 #include <Arduino.h>
 
+#include "analog_command.h"
 #include "console.h"
+#include "mux_adc.h"
 #include "raw_command.h"
 #include "shift_chain.h"
 #include "status_led.h"
@@ -20,6 +22,8 @@ StatusLed statusLed;
 Console console{"B", consolePortOpen};
 ShiftChain chain{wiring_b::kScanner.numModules};
 RawCommand rawCommand{chain};
+MuxAdc mux;
+AnalogCommand analogCommand{mux};
 
 }  // namespace
 
@@ -28,6 +32,8 @@ void setup() {
     console.begin();
     chain.begin();
     rawCommand.begin(console);
+    mux.begin();
+    analogCommand.begin(console);
 }
 
 void loop() {

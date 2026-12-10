@@ -30,6 +30,7 @@ constexpr gpio_num_t kAux0 = GPIO_NUM_13;
 
 // Timing probes for a logic analyzer, on spare J4 pins (FIRMWARE_PLAN.md §10).
 constexpr gpio_num_t kProbeChainRead = kAux2;  // high during each chain read
+constexpr gpio_num_t kProbeAdc = kAux1;        // high during each mux channel's ADC conversions
 
 // Link UART. Same pins on both units: R2/R3 are fitted crossed on board B.
 constexpr gpio_num_t kLinkTx = GPIO_NUM_43;

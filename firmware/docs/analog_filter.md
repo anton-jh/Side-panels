@@ -21,7 +21,7 @@ The first sample after boot fills the median window, starts the One Euro filter 
 | `oneEuro.derivativeCutoffHz` | 1.0 Hz | Smoothing of the speed estimate. Rarely needs changing. |
 | `hysteresisMv` | 3 mV | About 4 ADC counts. |
 
-The defaults are starting values. Tune them on the real board (M2) with the `analog` console view: first lower `minCutoffHz` until the value is still at rest, then raise `beta` until a fast sweep doesn't lag.
+The defaults are starting values. Tune them on the real board once the scanner runs at its real rate (M3): first lower `minCutoffHz` until the value is still at rest, then raise `beta` until a fast sweep doesn't lag.
 
 With the defaults: noise of ±5 mV at rest gives a filtered value that spans less than 2 mV peak to peak once settled; a full 0 → 3000 mV sweep in 300 ms lags by less than 60 mV at its end and settles within 1 mV a second later.
 

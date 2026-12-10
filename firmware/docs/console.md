@@ -31,6 +31,7 @@ Debug console on USB, on both units: `pio device monitor`.
 | `version` | unit (A/B), firmware (commit hash, `-dirty` if built from uncommitted changes, `-dirty?` if git couldn't tell), build time, Arduino core and ESP-IDF versions |
 | `stats` | uptime and the console's error counters (below) |
 | `raw` | raw levels of the shift-register chain; `raw watch` prints every change (below) |
+| `analog` | the 4051 channels in mV; `analog watch` prints noise per channel (below) |
 | `hid` | unit A only: USB HID status and the test outputs; sets test outputs (below) |
 
 ## `raw`
@@ -51,6 +52,35 @@ Reads the chain itself, on demand (`docs/shift_chain.md`).
 | `reads` | chain reads by `raw` since boot |
 | `tail_errors` | reads by `raw` whose tail wasn't `ff` |
 | `pin_setup` | GPIO driver calls that failed while setting up the chain pins at boot; should always be 0 |
+
+## `analog`
+
+Reads the mux and ADC itself, on demand (`docs/analog.md`).
+
+| Command | Does |
+|---|---|
+| `analog` | one reading per channel, then the status labels |
+| `analog watch` | the status labels, then every second a noise table over that second, until Enter |
+| `analog settle <0-1000>` | the wait in µs between switching channel and converting; default 20 |
+
+Anything else prints the usage lines.
+
+| Column | Shows |
+|---|---|
+| `ch` | 4051 channel |
+| `j5` | its J5 terminal pin (8 − channel) |
+| `mv` | one reading (`analog`) |
+| `mean`, `min`, `max`, `pp` | over the last second, mV; `pp` = max − min (`analog watch`) |
+| `sd` | standard deviation over the last second, mV |
+| `n` | readings in that second |
+
+| Label | Shows |
+|---|---|
+| `settle_us` | the current settle time |
+| `adc_us` | how long the last channel visit's 5 conversions took |
+| `adc_cali` | `yes`: factory calibration in use; `no`: linear estimate (couldn't set it up) |
+| `adc_errors` | failed conversions since boot; should stay 0 |
+| `adc_setup` | driver calls that failed while setting up the mux pins, the ADC and its calibration at boot; should always be 0 |
 
 ## `hid` (unit A)
 
@@ -110,5 +140,7 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 - `src/board_a/usb_console.*`: unit A's "port open" check; unit B's is in `src/board_b/main.cpp`.
 - `lib/hal/console.*`: ties them together and owns `help`, `version` and `stats`. Unit-specific
   commands are added with `Console::add`.
+- `lib/core/console_args.*`: argument parsers shared by the commands (numbers, `on`/`off`).
 - `lib/hal/raw_command.*`: the `raw` command (`docs/shift_chain.md`).
+- `lib/hal/analog_command.*`: the `analog` command (`docs/analog.md`).
 - `src/board_a/hid_test_command.*`: the `hid` command.

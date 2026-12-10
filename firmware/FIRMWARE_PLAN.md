@@ -165,7 +165,9 @@ types, descriptor and report sender are in `lib/core` so they can be tested (`jo
 `keyboard_outputs`, `hid_outputs` instead of `outputs.h`, `hid_reports`, `hid_report_sender`, `hid_names`);
 `src/board_a` has the USB glue (`usb_hid`, `usb_descriptors`, `usb_identity.h`, `usb_stack.h`) and the
 `hid` console command (`hid_test_command`). A chain read and its console views are in `lib/core`
-(`raw_chain`, `raw_chain_view`); the `raw` command is in `lib/hal` (`raw_command`).
+(`raw_chain`, `raw_chain_view`); the `raw` command is in `lib/hal` (`raw_command`). Analog noise statistics
+and their console views are in `lib/core` (`analog_stats`, `analog_view`); the `analog` command is in
+`lib/hal` (`analog_command`). Console argument parsers are in `lib/core` (`console_args`).
 
 ```
 firmware/
@@ -193,7 +195,7 @@ firmware/
     hal/                    # ESP32-specific, shared by A and B
       hw_pins.h             #   §1.1
       shift_chain.*         #   ✓ 8 × (N + 2)-bit chain read (bit-bang first, SPI later)
-      mux_adc.*             #   address lines, ADC oneshot + calibration
+      mux_adc.*             #   ✓ address lines, ADC oneshot + calibration
       scanner.*             #   the timed scan task (core 1)
       link_uart.*           #   UART1 + framing + statistics
       status_led.*
@@ -352,6 +354,10 @@ and look at it with a logic analyzer (§10). Then tune the settle time with the 
 command that reports per-channel noise (§10).
 
 ### 4.3 Analog settling (electrical)
+
+**✓ Done: `lib/hal/mux_adc.*`, `docs/analog.md`.** The `analog` console command measures noise
+and settling with an adjustable settle time. If the ADC calibration can't be set up, mV are a
+linear estimate and the console says so. Filter tuning (§5.5) moves to M3, at the real scan rate.
 
 * **The 100 nF caps (C12–C19) will be fitted.** When the mux switches, the 4051 output node
   (a few tens of pF) charges from the 100 nF reservoir through about 200 Ω of mux on-resistance.
@@ -586,7 +592,7 @@ resistor-ladder switches, zones on an analog axis.
 millivolts; step 1 and the `adc_cali` conversion of step 5 happen in hal (M2) before the filter,
 so the hysteresis is 3 **mV** (about 4 counts), not 3 counts. Floats are single precision only
 (`-Wdouble-promotion` added to the strict flags). The One Euro defaults (1 Hz, β 0.005,
-1 Hz) are starting values to tune in M2. Out-of-order timestamps are refused and counted.
+1 Hz) are starting values to tune in M3, at the real scan rate. Out-of-order timestamps are refused and counted.
 
 This is separate from electrical settling (§4.3), which is about getting a *correct* sample.
 Here the goal is a *stable, low-latency* value:
@@ -1153,7 +1159,7 @@ B never waits for A and works the same whether or not A is listening.
   * `raw`: live view of the raw chain bits, one row per module (M1…MN), plus two extra bytes past the end that should always read `0xFF`; `raw watch` prints each change (✓, `docs/console.md`)
   * `inputs`: debounced named inputs, encoder counts, selector positions
   * `rotary`: every decoded rotary code (phase 1 + phase 2) with a timestamp while turning, to measure chatter and tune `kRotaryStableTime`
-  * `analog`: per-channel mV, noise (min/max/stddev over 1 s), with the settle time adjustable live
+  * `analog`: per-channel mV, noise (min/max/stddev over 1 s), with the settle time adjustable live (✓, `docs/console.md`)
   * `link`: frames/s, CRC errors, COBS errors, last-seen, B's bootId/wiringHash
   * `stats`: scan rate, overruns, invalid rotary codes
   * `hid` (A): USB HID status; sets test outputs by hand (✓, `docs/console.md`)
@@ -1200,7 +1206,7 @@ B never waits for A and works the same whether or not A is listening.
 |---|---|---|
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module. ✓ Driver and `raw`/`raw watch` done (§4.1, `docs/shift_chain.md`). Both units (A: 11 modules, B: 6): every terminal checked with `raw watch`, tail reads `0xFF`. The logic analyzer check remains. |
-| M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
+| M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen. ✓ Driver and `analog` done (§4.3, `docs/analog.md`); the bench measurement remains. Filter tuning moved to M3. |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6), and checked on a loose S3-Zero. The 1:1 mode remains (needs the scanner). |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
