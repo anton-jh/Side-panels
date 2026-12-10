@@ -12,6 +12,12 @@ Debug console on USB, on both units: `pio device monitor`.
   as much as the driver takes without waiting (its own buffers are small: 64 B on A, 256 B on B).
 - Output is dropped and counted (`console_dropped`) when the ring is full or no PC has the port
   open, so a unit runs the same without USB.
+- "Port open" is a check each unit passes to the console, because the two USB serial drivers differ:
+  - Unit A (TinyUSB): the DTR line, set exactly while a program holds the port open. `Serial`'s own
+    check is not used. It also watches DTR/RTS for esptool's reset sequence, and Windows leaves RTS on
+    when a port is closed, so with it every second open of the port showed no output.
+  - Unit B (the chip's USB serial/JTAG port): `Serial`'s own check, true while USB is plugged in and
+    the PC is reading the port.
 - At most 64 received bytes are handled per loop pass.
 
 ## Commands
@@ -77,6 +83,7 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 - `lib/core/text_out.*`: output interface with `print`/`printf`; `'\n'` ends a line.
 - `lib/core/byte_ring.h`: fixed-size byte FIFO (the output ring).
 - `lib/hal/console_port.*`: `Serial` without blocking; turns `'\n'` into CRLF.
+- `src/board_a/usb_console.*`: unit A's "port open" check; unit B's is in `src/board_b/main.cpp`.
 - `lib/hal/console.*`: ties them together and owns `help`, `version` and `stats`. Unit-specific
   commands are added with `Console::add`.
 - `src/board_a/hid_test_command.*`: the `hid` command.

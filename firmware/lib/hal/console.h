@@ -7,7 +7,7 @@
 // their own with add(). docs/console.md.
 class Console {
 public:
-    explicit Console(const char* unitName) : unitName_(unitName) {}
+    Console(const char* unitName, PortOpenCheck portOpen) : unitName_(unitName), port_(portOpen) {}
 
     void begin();
 

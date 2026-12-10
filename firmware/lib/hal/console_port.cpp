@@ -14,9 +14,8 @@ int ConsolePort::read() {
 }
 
 void ConsolePort::flush() {
-    // `Serial` is false while no PC has the port open. The drivers would otherwise keep
-    // overwriting their own buffer without reporting it.
-    if (!Serial) {
+    // Without a PC, the drivers would keep overwriting their own buffer without reporting it.
+    if (!portOpen_()) {
         droppedBytes_ += static_cast<uint32_t>(tx_.size());
         tx_.clear();
         return;
@@ -51,7 +50,7 @@ void ConsolePort::write(const char* data, std::size_t length) {
 }
 
 void ConsolePort::queue(const char* data, std::size_t length) {
-    if (!Serial) {
+    if (!portOpen_()) {
         droppedBytes_ += static_cast<uint32_t>(length);
         return;
     }

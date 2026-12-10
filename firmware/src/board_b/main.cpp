@@ -9,8 +9,13 @@
 
 namespace {
 
+// The chip's USB serial/JTAG port: true while USB is plugged in and the PC is reading the port.
+bool consolePortOpen() {
+    return static_cast<bool>(Serial);
+}
+
 StatusLed statusLed;
-Console console{"B"};
+Console console{"B", consolePortOpen};
 
 }  // namespace
 
