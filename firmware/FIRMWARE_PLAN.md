@@ -265,7 +265,7 @@ header joint per module), that matters.
 **✓ Done (bit-bang): `lib/hal/shift_chain.*`, `docs/shift_chain.md`.** Changes from below: the
 clock is 1 MHz for now (unit A: about 107 µs per read). Two tail bytes are read past the last
 module on every read and should be `0xFF`. `SR_Q7` has the internal pull-down, so a missing chain
-reads all 0. Checked on unit A; unit B not yet.
+reads all 0. Checked on both units.
 
 Sequence:
 
@@ -1199,7 +1199,7 @@ B never waits for A and works the same whether or not A is listening.
 | # | Goal | Done when |
 |---|---|---|
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
-| M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module. ✓ Driver and `raw`/`raw watch` done (§4.1, `docs/shift_chain.md`). Unit A (11 modules): every terminal checked with `raw watch`, tail reads `0xFF`. Unit B and the logic analyzer check remain. |
+| M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module. ✓ Driver and `raw`/`raw watch` done (§4.1, `docs/shift_chain.md`). Both units (A: 11 modules, B: 6): every terminal checked with `raw watch`, tail reads `0xFF`. The logic analyzer check remains. |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6), and checked on a loose S3-Zero. The 1:1 mode remains (needs the scanner). |
