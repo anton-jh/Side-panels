@@ -19,6 +19,8 @@ public:
         return shell_.add<Method>(name, help, owner);
     }
 
+    void startWatch(ConsoleWatch& watch) { shell_.startWatch(watch); }
+
 private:
     static constexpr int kMaxBytesPerPoll = 64;
 

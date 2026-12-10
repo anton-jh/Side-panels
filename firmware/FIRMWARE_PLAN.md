@@ -93,7 +93,7 @@ cleanly to a bit:
 | … | … | … |
 | N−1 | module N | J1 pin 1 … J1 pin 8 |
 
-So the scanner clocks **8 × N bits** per read. N = 8–10 is not decided yet, so it is one
+So the scanner clocks **8 × N bits** per read. N is 11 on unit A and 6 on unit B. It is one
 constant per board (`kNumModules` in the wiring file), and the scanner, `InputState` and the
 link protocol all size themselves from it (with a fixed maximum, see §5.6).
 
@@ -164,7 +164,8 @@ Changes from the layout below: the console is shared by both units, so its parts
 types, descriptor and report sender are in `lib/core` so they can be tested (`joystick_outputs`,
 `keyboard_outputs`, `hid_outputs` instead of `outputs.h`, `hid_reports`, `hid_report_sender`, `hid_names`);
 `src/board_a` has the USB glue (`usb_hid`, `usb_descriptors`, `usb_identity.h`, `usb_stack.h`) and the
-`hid` console command (`hid_test_command`).
+`hid` console command (`hid_test_command`). A chain read and its console views are in `lib/core`
+(`raw_chain`, `raw_chain_view`); the `raw` command is in `lib/hal` (`raw_command`).
 
 ```
 firmware/
@@ -191,7 +192,7 @@ firmware/
       input_processor.*     #   ✓ raw reads → debouncers/decoders/filters → InputState
     hal/                    # ESP32-specific, shared by A and B
       hw_pins.h             #   §1.1
-      shift_chain.*         #   8 × N-bit chain read (bit-bang first, SPI later)
+      shift_chain.*         #   ✓ 8 × (N + 2)-bit chain read (bit-bang first, SPI later)
       mux_adc.*             #   address lines, ADC oneshot + calibration
       scanner.*             #   the timed scan task (core 1)
       link_uart.*           #   UART1 + framing + statistics
@@ -260,6 +261,11 @@ the whole chain sampled at about 5–10 kHz (see §5.2). That takes only a **1�
 clock, so there's no reason to push it to 20+ MHz. A slower clock is kinder to signal
 integrity, and with CP and PL bussed through 8–10 modules (about 25–30 cm of trace plus a
 header joint per module), that matters.
+
+**✓ Done (bit-bang): `lib/hal/shift_chain.*`, `docs/shift_chain.md`.** Changes from below: the
+clock is 1 MHz for now (unit A: about 107 µs per read). Two tail bytes are read past the last
+module on every read and should be `0xFF`. `SR_Q7` has the internal pull-down, so a missing chain
+reads all 0. Not yet checked on hardware.
 
 Sequence:
 
@@ -1144,7 +1150,7 @@ B never waits for A and works the same whether or not A is listening.
 ## 10. Debug tooling (do this early, it pays for itself)
 
 * **USB CDC console** on both boards (on A it is part of the composite device):
-  * `raw`: live view of the raw chain bits, one row per module (M1…MN), plus two extra bytes past the end that should always read `0xFF`
+  * `raw`: live view of the raw chain bits, one row per module (M1…MN), plus two extra bytes past the end that should always read `0xFF`; `raw watch` prints each change (✓, `docs/console.md`)
   * `inputs`: debounced named inputs, encoder counts, selector positions
   * `rotary`: every decoded rotary code (phase 1 + phase 2) with a timestamp while turning, to measure chatter and tune `kRotaryStableTime`
   * `analog`: per-channel mV, noise (min/max/stddev over 1 s), with the settle time adjustable live
@@ -1193,7 +1199,7 @@ B never waits for A and works the same whether or not A is listening.
 | # | Goal | Done when |
 |---|---|---|
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
-| M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
+| M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module. ✓ Driver and `raw`/`raw watch` done (§4.1, `docs/shift_chain.md`); the bench check remains. |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6), and checked on a loose S3-Zero. The 1:1 mode remains (needs the scanner). |

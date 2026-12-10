@@ -93,6 +93,81 @@ void test_rejected_registration_is_counted() {
     TEST_ASSERT_TRUE(hasStat(shell, "console_rejected   1\n"));
 }
 
+struct CountingWatch final : ConsoleWatch {
+    int polls = 0;
+    void poll(TextOut& out) override {
+        ++polls;
+        out.print("tick\n");
+    }
+};
+
+struct WatchStarter {
+    ConsoleShell* shell;
+    CountingWatch* watch;
+    void run(CommandArgs, TextOut& out) {
+        out.print("start\n");
+        shell->startWatch(*watch);
+    }
+};
+
+struct WatchFixture {
+    ConsoleShell shell;
+    CountingWatch watch;
+    WatchStarter starter{&shell, &watch};
+    Echo echo;
+    StringOut out;
+
+    WatchFixture() {
+        shell.add<&WatchStarter::run>("watch", "", starter);
+        shell.add<&Echo::run>("echo", "", echo);
+    }
+};
+
+void test_watch_is_polled_until_enter() {
+    WatchFixture f;
+    feedAll(f.shell, "watch\n", f.out);
+    f.shell.pollWatch(f.out);
+    f.shell.pollWatch(f.out);
+    feedAll(f.shell, "\n", f.out);
+    f.shell.pollWatch(f.out);
+    TEST_ASSERT_EQUAL(2, f.watch.polls);
+    TEST_ASSERT_EQUAL_STRING("start\ntick\ntick\nstopped\n", f.out.text.c_str());
+}
+
+void test_crlf_that_starts_a_watch_does_not_stop_it() {
+    WatchFixture f;
+    feedAll(f.shell, "watch\r\n", f.out);
+    f.shell.pollWatch(f.out);
+    TEST_ASSERT_EQUAL(1, f.watch.polls);
+    feedAll(f.shell, "\r\n", f.out);
+    f.shell.pollWatch(f.out);
+    TEST_ASSERT_EQUAL(1, f.watch.polls);
+    TEST_ASSERT_EQUAL_STRING("start\ntick\nstopped\n", f.out.text.c_str());
+}
+
+void test_carriage_return_alone_stops_a_watch() {
+    WatchFixture f;
+    feedAll(f.shell, "watch\r", f.out);
+    feedAll(f.shell, "\r", f.out);
+    f.shell.pollWatch(f.out);
+    TEST_ASSERT_EQUAL(0, f.watch.polls);
+    TEST_ASSERT_EQUAL_STRING("start\nstopped\n", f.out.text.c_str());
+}
+
+void test_text_typed_during_a_watch_is_discarded() {
+    WatchFixture f;
+    feedAll(f.shell, "watch\necho lost\necho kept\n", f.out);
+    TEST_ASSERT_EQUAL_STRING("start\nstopped\n<echo><kept>\n", f.out.text.c_str());
+    TEST_ASSERT_TRUE(hasStat(f.shell, "console_unknown    0\n"));
+}
+
+void test_poll_without_watch_does_nothing() {
+    WatchFixture f;
+    f.shell.pollWatch(f.out);
+    TEST_ASSERT_EQUAL(0, f.watch.polls);
+    TEST_ASSERT_TRUE(f.out.text.empty());
+}
+
 void test_help_lists_commands() {
     ConsoleShell shell;
     Echo echo;
@@ -117,5 +192,10 @@ int main() {
     RUN_TEST(test_blank_lines_print_nothing);
     RUN_TEST(test_rejected_registration_is_counted);
     RUN_TEST(test_help_lists_commands);
+    RUN_TEST(test_watch_is_polled_until_enter);
+    RUN_TEST(test_crlf_that_starts_a_watch_does_not_stop_it);
+    RUN_TEST(test_carriage_return_alone_stops_a_watch);
+    RUN_TEST(test_text_typed_during_a_watch_is_discarded);
+    RUN_TEST(test_poll_without_watch_does_nothing);
     return UNITY_END();
 }

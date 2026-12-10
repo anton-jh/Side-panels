@@ -5,6 +5,8 @@
 
 #include "console.h"
 #include "hid_test_command.h"
+#include "raw_command.h"
+#include "shift_chain.h"
 #include "status_led.h"
 #include "usb_console.h"
 #include "usb_hid.h"
@@ -16,6 +18,8 @@ namespace {
 
 StatusLed statusLed;
 Console console{"A", usbConsolePortOpen};
+ShiftChain chain{wiring_a::kScanner.numModules};
+RawCommand rawCommand{chain};
 UsbHid usbHid;
 // The only source of HID outputs until a mode maps the inputs.
 HidTestCommand hidTest{usbHid};
@@ -25,6 +29,8 @@ HidTestCommand hidTest{usbHid};
 void setup() {
     statusLed.begin();
     console.begin();
+    chain.begin();
+    rawCommand.begin(console);
     hidTest.begin(console);
 }
 

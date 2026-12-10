@@ -7,7 +7,7 @@ namespace wiring_b {
 
 using namespace terminals;
 
-constexpr ScannerWiring kScanner{.numModules = 10};
+constexpr ScannerWiring kScanner{.numModules = 6};
 static_assert(wiringIsValid(kScanner));
 
 }  // namespace wiring_b

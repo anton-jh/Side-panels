@@ -23,6 +23,7 @@ void Console::poll() {
         }
         shell_.feed(static_cast<char>(byte), port_);
     }
+    shell_.pollWatch(port_);
     port_.flush();
 }
 

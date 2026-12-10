@@ -19,6 +19,9 @@ Debug console on USB, on both units: `pio device monitor`.
   - Unit B (the chip's USB serial/JTAG port): `Serial`'s own check, true while USB is plugged in and
     the PC is reading the port.
 - At most 64 received bytes are handled per loop pass.
+- Watches: a command such as `raw watch` keeps printing every loop pass until Enter. While a watch
+  runs, anything typed is discarded at the next line end, and Enter prints `stopped`. The LF of the
+  CRLF that started the watch doesn't stop it.
 
 ## Commands
 
@@ -27,7 +30,27 @@ Debug console on USB, on both units: `pio device monitor`.
 | `help` | all commands |
 | `version` | unit (A/B), firmware (commit hash, `-dirty` if built from uncommitted changes, `-dirty?` if git couldn't tell), build time, Arduino core and ESP-IDF versions |
 | `stats` | uptime and the console's error counters (below) |
+| `raw` | raw levels of the shift-register chain; `raw watch` prints every change (below) |
 | `hid` | unit A only: USB HID status and the test outputs; sets test outputs (below) |
+
+## `raw`
+
+Reads the chain itself, on demand (`docs/shift_chain.md`).
+
+| Command | Does |
+|---|---|
+| `raw` | one read: the rows and counters below |
+| `raw watch` | the same, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0` (time since boot, row, J1 pin, old -> new level). Not debounced. |
+
+| Label | Shows |
+|---|---|
+| `pin` | header: J1 pins 1..8 |
+| `M1` … `Mn` | one row per module: levels of J1 pins 1..8 (1 = inactive, 0 = switched to GND), then the byte in hex |
+| `end+1`, `end+2` | the two tail bytes clocked past the last module; always `ff` on a correct chain |
+| `tail_ok` | `yes` if both tail bytes read `ff` |
+| `reads` | chain reads by `raw` since boot |
+| `tail_errors` | reads by `raw` whose tail wasn't `ff` |
+| `pin_setup` | GPIO driver calls that failed while setting up the chain pins at boot; should always be 0 |
 
 ## `hid` (unit A)
 
@@ -79,11 +102,13 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 - `lib/core/console_line.*`: line assembly and tokenising.
 - `lib/core/command_table.*`: fixed table of commands; each is a member function
   `void(CommandArgs, TextOut&)` of its owner, registered with `add<&Owner::method>(name, help, owner)`.
-- `lib/core/console_shell.*`: bytes in → commands run; reports and counts bad lines.
+- `lib/core/console_shell.*`: bytes in → commands run; reports and counts bad lines; runs the watch
+  (`ConsoleWatch`) a command started.
 - `lib/core/text_out.*`: output interface with `print`/`printf`; `'\n'` ends a line.
 - `lib/core/byte_ring.h`: fixed-size byte FIFO (the output ring).
 - `lib/hal/console_port.*`: `Serial` without blocking; turns `'\n'` into CRLF.
 - `src/board_a/usb_console.*`: unit A's "port open" check; unit B's is in `src/board_b/main.cpp`.
 - `lib/hal/console.*`: ties them together and owns `help`, `version` and `stats`. Unit-specific
   commands are added with `Console::add`.
+- `lib/hal/raw_command.*`: the `raw` command (`docs/shift_chain.md`).
 - `src/board_a/hid_test_command.*`: the `hid` command.

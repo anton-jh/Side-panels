@@ -3,6 +3,8 @@
 #include <Arduino.h>
 
 #include "console.h"
+#include "raw_command.h"
+#include "shift_chain.h"
 #include "status_led.h"
 // Including the wiring tables runs their compile-time checks.
 #include "wiring_b.h"
@@ -16,12 +18,16 @@ bool consolePortOpen() {
 
 StatusLed statusLed;
 Console console{"B", consolePortOpen};
+ShiftChain chain{wiring_b::kScanner.numModules};
+RawCommand rawCommand{chain};
 
 }  // namespace
 
 void setup() {
     statusLed.begin();
     console.begin();
+    chain.begin();
+    rawCommand.begin(console);
 }
 
 void loop() {
