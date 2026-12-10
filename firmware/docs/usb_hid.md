@@ -51,8 +51,9 @@ The hat has its own byte; all 128 buttons stay available. The axis range is 15 b
 ## Sending
 
 - `HidReportSender` packs every report on each call and sends at most one: a report that differs from the last one the endpoint accepted. When several have changed they take turns, so a constantly changing axis can't hold back the others.
+- **Refresh:** every report is also sent unchanged at least every 10 ms (`HidSendTiming::refreshInterval`). Windows gives a program that opens a joystick only the reports sent after that, so without it a game started with a switch held on would see it off until something on that joystick changed. Changed reports go first; refreshes take turns among themselves. That's about 300 extra reports per second, well within the 1 kHz endpoint.
 - A refused report stays pending and is offered again on the next call.
-- Changes that are undone before they are sent cause no report.
+- Changes that are undone before they are sent cause no extra report.
 - `UsbHid::poll()` only sends while the device is mounted, not suspended, and the endpoint is free. After a (re)connect or a resume, every report is sent once (`resendAll()`), because the host may have lost the state.
 - Never waits for USB. Arduino's `USBHID::SendReport()` waits until the host has collected the report, so it is not used: reports go straight to TinyUSB's `tud_hid_n_report()`, which only queues them. The Arduino USB library is not used at all; the interface is registered with the core's `tinyusb_enable_interface()`.
 - `GET_REPORT` requests are stalled (input reports go over the endpoint only); there are no output or feature reports.

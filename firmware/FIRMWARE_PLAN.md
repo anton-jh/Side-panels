@@ -1052,14 +1052,17 @@ longer than one or two frames. A 1 ms pulse is invisible to them. So:
 ### 7.6 USB HID
 
 **✓ Done (hardware-free part and USB glue): `lib/core/hid_*`, `joystick_outputs.*`, `keyboard_outputs.*`,
-`src/board_a/usb_*`, `docs/usb_hid.md`.** Not yet tried on hardware. Outputs come from the console `hid`
+`src/board_a/usb_*`, `docs/usb_hid.md`.** Outputs come from the console `hid`
 command until a mode maps the inputs. Changes from below: one hat per joystick, in its own byte (so all 128
 buttons stay); keyboard is 6KRO; axes are 0–32767 in 16-bit fields; report IDs 1 = JA, 2 = JB, 3 = JA2,
 4 = JB2, 5 = keyboard, collections in that order. USB identity: `1209:0001`, "Side Panel" by "anton-jh",
 fixed serial number `1`. All joysticks show the same name: DirectInput uses one name per VID/PID, so
 separate names aren't possible. The Arduino USB library is not used (its `SendReport` waits for the host):
 the interface is registered with the core's TinyUSB hooks and reports go to `tud_hid_n_report()` directly.
-Reports are sent from `loop()` for now; the 1 kHz loop of §7.1 comes with M6.
+Reports are sent from `loop()` for now; the 1 kHz loop of §7.1 comes with M6. Every report is also resent
+unchanged at least every 10 ms: Windows only gives a newly opened joystick the reports sent after that, so
+a game started with a switch held on would otherwise not see it. Tried on a loose S3-Zero: Windows shows
+both joysticks and the keyboard, and buttons, axes and hat arrive.
 
 Windows and DirectInput-style games. Composite USB device:
 
@@ -1099,8 +1102,8 @@ Important gotchas:
   bindings. If you must change it, bump the PID or `bcdDevice` deliberately.
 * `joy.cpl` (Windows "Game Controllers") only displays 32 buttons. Use a better tester
   to verify all 128.
-* Send a report only when it changed (and all of them once after USB mount/resume).
-  Reports use one endpoint at 1 kHz, sent round-robin when several have changed.
+* Send a report when it changed (and all of them once after USB mount/resume), and every report
+  at least every 10 ms. Reports use one endpoint at 1 kHz, sent round-robin when several are due.
 * A **must not wait for USB** (no `while(!Serial)`). It has to run normally when B is
   powering it while you program B.
 * Flashing A once TinyUSB HID is running: either Arduino's "1200-baud touch" on the CDC port,
@@ -1193,7 +1196,7 @@ B never waits for A and works the same whether or not A is listening.
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module |
 | M2 | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen |
 | M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
-| M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6); not yet tried on hardware. The 1:1 mode remains (needs the scanner). |
+| M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6), and checked on a loose S3-Zero. The 1:1 mode remains (needs the scanner). |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
 | M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |
 | M7 | Polish | calibration in NVS, LED codes, more profiles, optional SPI/DMA chain read |

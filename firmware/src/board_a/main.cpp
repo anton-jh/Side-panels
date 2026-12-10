@@ -1,6 +1,7 @@
 // Unit A: connected to the PC over USB, does HID and mapping. FIRMWARE_PLAN.md §7.
 
 #include <Arduino.h>
+#include <esp_timer.h>
 
 #include "console.h"
 #include "hid_test_command.h"
@@ -28,7 +29,7 @@ void setup() {
 
 void loop() {
     console.poll();
-    usbHid.poll(hidTest.outputs());
+    usbHid.poll(hidTest.outputs(), Micros{esp_timer_get_time()});
     statusLed.update();
     delay(1);
 }

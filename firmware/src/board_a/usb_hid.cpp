@@ -55,7 +55,7 @@ extern "C" uint16_t tud_hid_get_report_cb(uint8_t /*instance*/, uint8_t /*report
 extern "C" void tud_hid_set_report_cb(uint8_t /*instance*/, uint8_t /*reportId*/, hid_report_type_t /*type*/,
                                       uint8_t const* /*buffer*/, uint16_t /*length*/) {}
 
-void UsbHid::poll(const Outputs& outputs) {
+void UsbHid::poll(const Outputs& outputs, Micros now) {
     // A host that (re)connected or resumed may not know the state: send everything once.
     const bool connected = tud_ready();
     if (connected && !connected_) {
@@ -64,7 +64,7 @@ void UsbHid::poll(const Outputs& outputs) {
     connected_ = connected;
 
     if (connected && tud_hid_n_ready(kHidInstance)) {
-        sender_.poll(outputs, queueReport);
+        sender_.poll(outputs, now, queueReport);
     }
 }
 
