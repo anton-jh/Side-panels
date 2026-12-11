@@ -56,14 +56,19 @@ Edge timing: each edge is due a fixed time after the previous one on a timeline 
 An 8-channel 24 MHz USB analyzer works with **PulseView** (sigrok, free). In PulseView, pick the
 `fx2lafw` driver; the cheap 8-channel 24 MHz analyzers use it.
 
-1. Connect the analyzer's GND to board GND (the J1 GND screw).
-2. Channels, at the **last** module of the chain (the far end, where ringing is worst):
-   - D0: CP (pin 2 of the 5-pin socket/header)
-   - D1: PL (pin 3)
-   - D2: Q7 at the main board (J3 pin 4), or DS of any module
-   - D3: AUX2 (J4)
-3. Sample rate 12 or 24 MHz, 1 M samples. Trigger on D3 rising.
-4. The scanner reads the chain every 200 µs on its own; no console command is needed.
+1. Probes. CP, PL and GND go to the **last** module of the chain (the far end, where ringing is worst), in the free pins of its J2 socket next to the DS jumper. GND there, not at J1: a long ground wire makes edges look like they ring.
+
+| Analyzer | Signal | Where |
+|---|---|---|
+| GND | GND | last module, J2 pin 1 |
+| D0 | CP | last module, J2 pin 2 |
+| D1 | PL | last module, J2 pin 3 |
+| D2 | Q7 | main board, J3 pin 4 (optional) |
+| D3 | AUX2 | main board, J4 pin 7 |
+
+2. Sample rate 24 MHz, 1 M samples. Trigger on D3 rising.
+3. The scanner reads the chain every 200 µs on its own; no console command is needed.
+4. To count CP pulses, add PulseView's **Counter** decoder: data D0, reset D3. It counts both edges by default, so a read shows twice the pulse count.
 5. Look for:
    - exactly 8 × (modules + 2) CP pulses per AUX2-high window (104 on unit A, 64 on unit B);
    - no extra short pulses or glitches on CP, and none on PL while CP is running;
