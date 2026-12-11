@@ -15,6 +15,7 @@ struct ScannerStats {
     uint32_t tailErrors = 0;     // chain reads whose tail bytes weren't 0xFF
     uint32_t adcErrors = 0;      // failed conversions or mV conversions
     uint32_t longestTickUs = 0;  // the longest tick's work, from its start to the end of publishing
+    uint32_t recentLongestTickUs = 0;  // the same, over the last whole second (0 until one has passed)
 };
 
 // What the scanner publishes to core 0, about once per millisecond: the unit's InputState plus

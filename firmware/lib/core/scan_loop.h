@@ -91,12 +91,28 @@ public:
 
         const auto busyUs = static_cast<uint32_t>((hardware_.now() - start).count());
         stats.longestTickUs = std::max(stats.longestTickUs, busyUs);
+        trackRecentLongest(start, busyUs);
         return publish;
     }
 
     const ScannerSnapshot& snapshot() const { return snapshot_; }
 
 private:
+    static constexpr Micros kRecentWindow = std::chrono::seconds{1};
+
+    // Windows start at the first tick and follow on from each other, each closed by the first
+    // tick that starts a whole window after it opened.
+    void trackRecentLongest(Micros start, uint32_t busyUs) {
+        if (snapshot_.stats.ticks == 1) {
+            windowStart_ = start;
+        } else if (start - windowStart_ >= kRecentWindow) {
+            snapshot_.stats.recentLongestTickUs = windowLongestUs_;
+            windowLongestUs_ = 0;
+            windowStart_ = start;
+        }
+        windowLongestUs_ = std::max(windowLongestUs_, busyUs);
+    }
+
     // A visit with no successful conversion is dropped: its errors are already counted.
     void finishVisit(MuxChannel channel, Micros now) {
         if (adcCount_ > 0) {
@@ -120,5 +136,7 @@ private:
     uint8_t ticksSincePublish_ = 0;
     uint32_t adcSum_ = 0;
     uint32_t adcCount_ = 0;
+    Micros windowStart_{};
+    uint32_t windowLongestUs_ = 0;
     ScannerSnapshot snapshot_;
 };

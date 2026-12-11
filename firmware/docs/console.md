@@ -165,6 +165,7 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 | `scan_rate_hz` | average ticks per second since the first tick; 5000 |
 | `scan_overruns` | ticks a whole period late or more; the schedule restarted from then |
 | `scan_longest_us` | the longest tick's work since boot, from its start to the end of publishing; must stay well under 200 |
+| `scan_recent_us` | the same over the last whole second; 0 in the first second. Compare with `scan_longest_us` to tell a one-off from a regular slow tick. |
 | `scan_age_ms` | age of the last snapshot; about 0–1, or −1 before the first one. Larger means the scanner stalled. |
 | `scan_probe_setup` | failed GPIO setup calls for the AUX0 tick probe at boot; should always be 0 |
 

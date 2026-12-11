@@ -58,6 +58,7 @@ void InputsCommand::printStats(TextOut& out) const {
     out.printf("scan_rate_hz       %" PRIu32 "\n", rateHz);
     out.printf("scan_overruns      %" PRIu32 "\n", stats.overruns);
     out.printf("scan_longest_us    %" PRIu32 "\n", stats.longestTickUs);
+    out.printf("scan_recent_us     %" PRIu32 "\n", stats.recentLongestTickUs);
     out.printf("scan_age_ms        %" PRId64 "\n", snapshot.sequence == 0 ? int64_t{-1} : ageMs);
     out.printf("scan_probe_setup   %" PRIu32 "\n", scanner_.probeSetupErrors());
 }

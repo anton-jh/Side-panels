@@ -90,7 +90,7 @@ Each tick:
 | `state` | the unit's `InputState` (`scanOverruns` filled in) |
 | `chain` | the last raw chain read, with its tail bytes |
 | `visitMv`, `visits` | each channel's last visit in mV, and visits per channel since boot |
-| `stats` | first tick time, ticks, overruns, tail errors, ADC errors, the longest tick's work in µs |
+| `stats` | first tick time, ticks, overruns, tail errors, ADC errors, the longest tick's work in µs since boot and over the last whole second |
 
 ## Task on core 1
 
@@ -103,7 +103,7 @@ Each tick:
 - **Handover:** each published snapshot is copied into one buffer under a `portMUX` spinlock. `snapshot()` copies it out under the same lock. A copy is about 250 bytes, about 1 µs.
 - AUX0 (GPIO13, J4) toggles at the start of every tick, for a logic analyzer. AUX2 is high during the chain read, AUX1 during the conversion.
 
-Expected timing on unit A (11 modules): chain read about 54 µs, conversion about 46 µs, processing and publishing a few µs, so a tick's work is about 110 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`).
+Expected timing on unit A (11 modules): chain read about 54 µs, conversion about 46 µs, processing and publishing a few µs, so a tick's work is about 110 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`) and over the last whole second (`scan_recent_us`).
 
 Not done yet (M4): driving outputs to neutral and the LED error when the scanner stalls. `stats` shows `scan_age_ms`, the age of the last snapshot.
 

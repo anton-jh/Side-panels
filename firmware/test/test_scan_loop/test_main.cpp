@@ -214,6 +214,21 @@ void test_longest_tick_is_tracked() {
     TEST_ASSERT_EQUAL_UINT32(120, f.loop.snapshot().stats.longestTickUs);
 }
 
+// Each fake tick takes 230 µs here (200 µs period + 30 µs read), so 5000 ticks are 1.15 s.
+void test_recent_longest_tick_covers_the_last_whole_second() {
+    Fixture f;
+    f.hw.readCost = 120us;
+    f.tick();
+    f.hw.readCost = 30us;
+    f.ticks(100);
+    TEST_ASSERT_EQUAL_UINT32(0, f.loop.snapshot().stats.recentLongestTickUs);  // no whole second yet
+    f.ticks(4900);
+    TEST_ASSERT_EQUAL_UINT32(120, f.loop.snapshot().stats.recentLongestTickUs);
+    f.ticks(5000);
+    TEST_ASSERT_EQUAL_UINT32(30, f.loop.snapshot().stats.recentLongestTickUs);
+    TEST_ASSERT_EQUAL_UINT32(120, f.loop.snapshot().stats.longestTickUs);
+}
+
 void test_state_carries_debounced_inputs_and_analog() {
     Fixture f;
     f.hw.chain.setByte(0, 0x7F);  // M1 pin 1 active
@@ -248,6 +263,7 @@ int main() {
     RUN_TEST(test_good_chain_has_no_tail_errors);
     RUN_TEST(test_overrun_is_counted_in_stats_and_state);
     RUN_TEST(test_longest_tick_is_tracked);
+    RUN_TEST(test_recent_longest_tick_covers_the_last_whole_second);
     RUN_TEST(test_state_carries_debounced_inputs_and_analog);
     return UNITY_END();
 }
