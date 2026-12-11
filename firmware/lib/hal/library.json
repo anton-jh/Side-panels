@@ -5,6 +5,6 @@
   "platforms": "espressif32",
   "frameworks": "arduino",
   "build": {
-    "extraScript": "../../scripts/strict_warnings.py"
+    "extraScript": "../../scripts/lib_build.py"
   }
 }

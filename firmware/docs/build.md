@@ -36,11 +36,31 @@ Our own code (`src/`, `lib/`, `test/`) builds with the `[strict] flags` from `pl
 specific flag beats a group flag like `-Wextra`, so the list re-enables them one by one.
 
 - `src/` and `test/`: `build_src_flags = ${strict.flags}`.
-- `lib/core`, `lib/hal`: `library.json` runs `scripts/strict_warnings.py`, which appends the same list.
+- `lib/core`, `lib/hal`: `library.json` runs `scripts/lib_build.py`, which runs `scripts/strict_warnings.py` (appends the same list) and `scripts/iram_sections.py` (below).
 - The framework and third-party code keep their own flags.
 - `-Wdouble-promotion`: the S3's FPU does single precision only, so an accidental `double`
   (a literal without `f`, a `float` passed to `printf`) would be slow software math. With
   `-Werror` it is a build error.
+
+## Scanner code in IRAM
+
+The scanner on core 1 runs from IRAM, not from flash through the instruction cache. The S3's instruction cache is 16 KB and shared by both cores; core 0's USB and console code push the scanner's code out of it, and its ticks get up to 35 µs longer (`docs/scanner.md`).
+
+- `scripts/iram_sections.py` (ESP32 builds only): after each source in its `IRAM_SOURCES` list compiles, it renames the object's `.text*` and `.literal*` sections to `.iram1.*` with the toolchain's `objcopy`. The core's linker script puts `.iram1.*` in IRAM. Literals move with the code because Xtensa's `l32r` only reaches backwards from the code.
+- The list is everything the scanner task runs. A source that moves or is added to the scanner goes in the list.
+- It calls SCons' own `AddPostAction`: PlatformIO's version delays actions on files that don't exist yet (every object in a clean build) and only runs them for the project's environment, never a library's.
+- `scripts/check_iram.py` (post-script, ESP32 envs) checks the linked ELF: `ScanLoop::poll`, `ScannerTask::loop`, `ScanSchedule::poll`, `InputProcessor::onChainRead`, `ShiftChain::read` and `MuxAdc::convert` must lie in `.iram0.text`. It catches a function linked from a copy in flash code, or a source missing from the list.
+- The ESP-IDF ADC driver (`adc_oneshot_read`, `adc_cali_raw_to_voltage`) ships precompiled and stays in flash.
+- Cost: about 5.5 KB more IRAM (unit A: 70.9 KB of IRAM code).
+
+| Build error | Meaning |
+|---|---|
+| `iram_sections: listed sources not found: …` | a file in `IRAM_SOURCES` was renamed or deleted |
+| `iram_sections: nothing to move in …` | a listed object has no code sections |
+| `check_iram: … not in IRAM` | a key scanner function was linked from flash: add its source to `IRAM_SOURCES` |
+| `check_iram: … not found` | a key function was renamed: update `MUST_BE_IN_IRAM` |
+
+To look at the placement by hand: `xtensa-esp32s3-elf-nm -C .pio/build/board_a/firmware.elf | grep ScanSchedule` (in the toolchain's `bin`). IRAM addresses start with `0x403`, flash code with `0x42`.
 
 ## Version stamp
 

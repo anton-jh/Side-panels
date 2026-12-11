@@ -320,6 +320,10 @@ Each channel is visited every 6.4 ms (≈ 156 Hz), rotary pairs come every 3.2 m
 first tick of each slot (1.25 kHz, never on the visit tick) under a `portMUX` spinlock. The task runs at `configMAX_PRIORITIES - 1` so the core's
 unpinned USB task stays on core 0. ✓ Stall handling (M4, `lib/core/scanner_watchdog.h`): no new
 snapshot for 50 ms of core-0 time → inputs neutral, steady red LED, counted in `stats`.
+✓ The scanner's code runs from IRAM (build hook, `docs/build.md`): the S3's 16 KB instruction
+cache is shared by both cores, and core 0's HID and console code pushed the scanner out of it. On
+unit A with the console busy, the longest tick per second dropped from median 180 µs / max 243 µs
+to median 148 µs / max 178 µs. The ADC driver stays in flash (precompiled).
 
 ADDR0–2 drive the 4051, and ADDR2 also sets the rotary phase (§1.5).
 After any change, things need time to settle (mux output, cable capacitance, BJT turn-off

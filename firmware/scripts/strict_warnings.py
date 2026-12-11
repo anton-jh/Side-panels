@@ -1,5 +1,5 @@
 # Applies [strict] flags from platformio.ini to a library's own sources.
-# Referenced from lib/*/library.json ("extraScript"). See docs/build.md.
+# Run for lib/core and lib/hal by scripts/lib_build.py. See docs/build.md.
 
 Import("env")  # noqa: F821 (provided by PlatformIO: this library's build environment)
 

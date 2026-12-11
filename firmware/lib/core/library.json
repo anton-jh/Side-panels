@@ -4,6 +4,6 @@
   "description": "Pure C++ logic shared by both units. No ESP32, Arduino or FreeRTOS headers.",
   "platforms": "*",
   "build": {
-    "extraScript": "../../scripts/strict_warnings.py"
+    "extraScript": "../../scripts/lib_build.py"
   }
 }

@@ -103,7 +103,17 @@ Each tick:
 - **Handover:** each published snapshot is copied into one buffer under a `portMUX` spinlock. `snapshot()` copies it out under the same lock. A copy is 312 bytes; on unit A the scanner's side takes at most about 9 µs, outside the tick's measured work.
 - AUX0 (GPIO13, J4) toggles at the start of every tick, for a logic analyzer. AUX2 is high during the chain read, AUX1 during the conversion.
 
-Measured on unit A (11 modules), average per tick: chain read 62 µs, input processing 4 µs, conversion 47 µs; plus finishing a visit (about 20 µs) on the last tick of a slot, or publishing (about 12 µs) on the first. The longest tick per second is 146–160 µs of the 200 µs on unit A with the 1:1 mapping running on core 0, and up to about 190 µs while the console prints. `stats` shows the longest one since boot (`scan_longest_us`, about 230 µs: one slow tick at start-up) and over the last whole second (`scan_recent_us`).
+Measured on unit A (11 modules), average per tick: chain read 62 µs, input processing 4 µs, conversion 47 µs; plus finishing a visit (about 20 µs) on the last tick of a slot, or publishing (about 12 µs) on the first. The longest tick per second on unit A, with HID running: median 135 µs, max 145 µs while the console is idle; median 148 µs, max about 180 µs while it prints (one 222 µs seen in about 150 samples). Of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`, about 230 µs: one slow tick at start-up) and over the last whole second (`scan_recent_us`).
+
+## Code in IRAM
+
+Everything the scanner task runs is placed in IRAM by a build hook (`docs/build.md`), so it doesn't depend on the instruction cache.
+
+- The S3 has a 16 KB instruction cache, shared by both cores. Code that core 0 runs often, mainly TinyUSB's HID sending and console output, pushed the scanner's code out of it. The scanner's pure-CPU work then ran 2–3× slower.
+- Measured on unit A, longest tick per second, 60 samples while the console printed: from flash, median 180 µs and max 243 µs, with 5 samples over 200 µs; from IRAM, median 148 µs and max 178 µs. With the console idle: median 157 → 135 µs.
+- Without HID sending, the scanner runs at about 122 µs from either place.
+- Known issue: the ESP-IDF ADC driver (`adc_oneshot_read`, `adc_cali_raw_to_voltage`) ships precompiled and runs from flash, so the conversion phase and the end of a visit still slow down while core 0 is busy (conversion 47 → up to about 80 µs).
+- Known issue: in an instrumented IRAM build, the chain read took about 5 µs longer than from flash (66 vs 61 µs), with spikes to about 85 µs while HID was sending. Not explained yet.
 
 ## Stall
 
