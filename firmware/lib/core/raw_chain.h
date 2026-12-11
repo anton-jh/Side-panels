@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "input_state.h"
 
@@ -23,6 +24,9 @@ public:
 
     uint8_t byte(std::size_t index) const { return bytes_[index]; }
     void setByte(std::size_t index, uint8_t value) { bytes_[index] = value; }
+
+    // The module bytes, without the tail.
+    std::span<const uint8_t> moduleBytes() const { return {bytes_.data(), numModules_}; }
 
     // pin = J1 pin 1..8.
     bool level(std::size_t index, int pin) const { return (bytes_[index] >> (8 - pin)) & 1u; }

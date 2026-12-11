@@ -2,21 +2,22 @@
 
 Reads the shift-register chain and the 74HC4051 on core 1 and turns them into the unit's `InputState` (FIRMWARE_PLAN.md §3, §4). Both units run the same code; the wiring table (`docs/wiring.md`) says what is on which chain bit.
 
-This page covers the hardware-free part in `lib/core`: when to read, under which mux channel, and what happens to each read. The timed task on core 1, the chain read and the ADC are not written yet (M1–M3).
+- `lib/core`: when to read, under which mux channel (`ScanSchedule`), what happens to each read (`InputProcessor`), and one tick end to end (`ScanLoop`).
+- `lib/hal`: the task on core 1 and the handover to core 0 (`ScannerTask`). The chain read is in `docs/shift_chain.md`, the ADC in `docs/analog.md`.
 
 ## Schedule
 
 `ScanSchedule` (FIRMWARE_PLAN.md §4.2):
 
 ```
-tick = 100 µs (10 kHz)   slot = 3 ticks (one mux channel)   frame = 8 slots = 2.4 ms
+tick = 200 µs (5 kHz)   slot = 4 ticks (one mux channel)   frame = 8 slots = 6.4 ms
 
 slot:     0  1  2  3  4  5  6  7
 channel:  0  1  3  2  6  7  5  4      Gray order: one address line changes per step
 phase:    1  1  1  1  2  2  2  2      ADDR2 is also the rotary phase line (§1.5)
 
-every tick:            read the chain
-last tick of a slot:   then the ADC on the channel, then switch the mux to the next channel
+every tick:            read the chain, then one ADC conversion on the channel
+last tick of a slot:   then average the slot's conversions, then switch the mux to the next channel
 ```
 
 - Address and phase change only right after the last read of a slot, so every chain read and ADC conversion comes at least a whole tick after a change: always settled.
@@ -27,8 +28,10 @@ last tick of a slot:   then the ADC on the channel, then switch the mux to the n
 
 | Setting | Default | Note |
 |---|---|---|
-| `tick` | 100 µs | chain reads at 10 kHz; encoders need 5–10 kHz (FIRMWARE_PLAN.md §5.2) |
-| `ticksPerSlot` | 3 | each analog channel is read every 2.4 ms (≈ 417 Hz) |
+| `tick` | 200 µs | chain reads at 5 kHz, enough for hand-turned encoders (FIRMWARE_PLAN.md §5.2). A tick holds a chain read (about 54 µs on unit A) and an ADC conversion (about 46 µs). |
+| `ticksPerSlot` | 4 | 4 conversions averaged per visit; each analog channel is visited every 6.4 ms (≈ 156 Hz) |
+
+- No conversion is thrown away: the first one in a slot comes a whole tick after the switch, and M2 measured no difference even with no wait at all (`docs/analog.md`).
 
 ## Input processing
 
@@ -45,7 +48,7 @@ Each chain read:
 1. **Bytes:** only the first `numModules` bytes are used. Missing bytes read as inactive, like bits past the end of the chain (FIRMWARE_PLAN.md §1.3).
 2. **Debouncing:** all chain bits, inverted to logical (1 = active), go through one `DebounceBank` (`docs/debounce.md`). That is `InputState.board`.
 3. **Encoders:** each encoder's two contacts, logical, from every read, not debounced (`docs/encoders.md`).
-4. **Rotaries:** the six switch pins of each rotary, as raw levels, from every read. A **pair** is the last read before a phase change and the first read after it, one tick (100 µs) apart: two pairs per frame, one every 1.2 ms. The short gap leaves little time for the contacts to move between the two halves, so phase mixes (`docs/rotary12.md`) are rare. Each pair goes to the rotary's decoder.
+4. **Rotaries:** the six switch pins of each rotary, as raw levels, from every read. A **pair** is the last read before a phase change and the first read after it, one tick (200 µs) apart: two pairs per frame, one every 3.2 ms. The short gap leaves little time for the contacts to move between the two halves, so phase mixes (`docs/rotary12.md`) are rare. Each pair goes to the rotary's decoder.
 
 Analog readings of `Unused` channels are dropped and read 0; `Used` channels go through an `AnalogFilter` each (`docs/analog_filter.md`).
 
@@ -65,4 +68,43 @@ Analog readings of `Unused` channels are dropped and read 0; `Used` channels go 
 
 A table that fails `wiringIsValid()` doesn't compile in a wiring file. The processor still clamps the counts to the board limits, so such a table can never index past its arrays.
 
-Code: `lib/core/scan_schedule.*` (`ScanSchedule`, `ScanTiming`, `ScanTick`, `MuxChannel`, `RotaryPhase`), `lib/core/input_processor.*` (`InputProcessor`, `InputProcessorConfig`). Tests: `test/test_scan_schedule`, `test/test_input_processor`.
+## Scan loop
+
+`ScanLoop` runs one tick per `poll()` (`lib/core/scan_loop.h`). The hardware is a template parameter (`ScanHardware`): the ESP32 version in `ScannerTask`, a fake in the tests. `now()` from the hardware is the only clock it sees.
+
+Each tick:
+
+1. Read the chain; pass the module bytes to `InputProcessor`. A tail that isn't `ff` is counted (`docs/shift_chain.md`).
+2. One ADC conversion; a failed one is counted and left out.
+3. Last tick of a slot: the rounded average of the slot's good conversions, converted to mV, goes to `InputProcessor` and into the snapshot. A visit with no good conversion, or whose mV conversion fails, is dropped and counted. Then the mux switches.
+4. Every 5th tick (1 kHz): **publish** a snapshot.
+
+### Snapshot
+
+`ScannerSnapshot` (`lib/core/scanner_snapshot.h`), what core 0 sees:
+
+| Field | Holds |
+|---|---|
+| `sequence` | publishes since boot; 0 = nothing yet |
+| `at` | time of the publishing tick |
+| `state` | the unit's `InputState` (`scanOverruns` filled in) |
+| `chain` | the last raw chain read, with its tail bytes |
+| `visitMv`, `visits` | each channel's last visit in mV, and visits per channel since boot |
+| `stats` | first tick time, ticks, overruns, tail errors, ADC errors, the longest tick's work in µs |
+
+## Task on core 1
+
+`ScannerTask` (`lib/hal/scanner_task.*`):
+
+- Owns the shift chain and the mux/ADC. Nothing else touches them after `begin()`.
+- `begin()` (from `setup()`) sets up the pins and the ADC, sets the mux to the first channel and starts the task: pinned to core 1, priority `configMAX_PRIORITIES - 1`, 4 KB stack. It runs for the whole runtime.
+- The task polls `ScanLoop` in a busy loop and never blocks or yields. The task watchdog doesn't watch core 1's idle task, so that is allowed.
+- Priority: the core's USB task (`usbd`) is unpinned at `configMAX_PRIORITIES - 1`. At a lower priority it could preempt the scanner on core 1; at the same priority FreeRTOS runs it on core 0 instead.
+- **Handover:** each published snapshot is copied into one buffer under a `portMUX` spinlock. `snapshot()` copies it out under the same lock. A copy is about 250 bytes, about 1 µs.
+- AUX0 (GPIO13, J4) toggles at the start of every tick, for a logic analyzer. AUX2 is high during the chain read, AUX1 during the conversion.
+
+Expected timing on unit A (11 modules): chain read about 54 µs, conversion about 46 µs, processing and publishing a few µs, so a tick's work is about 110 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`).
+
+Not done yet (M4): driving outputs to neutral and the LED error when the scanner stalls. `stats` shows `scan_age_ms`, the age of the last snapshot.
+
+Code: `lib/core/scan_schedule.*` (`ScanSchedule`, `ScanTiming`, `ScanTick`, `MuxChannel`, `RotaryPhase`), `lib/core/input_processor.*` (`InputProcessor`, `InputProcessorConfig`), `lib/core/scan_loop.h` (`ScanLoop`, `ScanHardware`, `ScanLoopConfig`), `lib/core/scanner_snapshot.h`, `lib/hal/scanner_task.*`. Tests: `test/test_scan_schedule`, `test/test_input_processor`, `test/test_scan_loop`.

@@ -4,7 +4,7 @@ The 12-position switches with 7 contacts, read in two phases (FIRMWARE_PLAN.md Â
 
 ## Input
 
-One **sample** = the six switch pins from a phase-1 read (pin 1 pulled up) and from a phase-2 read (pin 1 sunk by the transistor). Pins 1..6 are bits 0..5, raw levels (1 = high), not inverted. The input processor pairs the reads on both sides of each phase change and passes in each pair, every 1.2 ms (`docs/scanner.md`).
+One **sample** = the six switch pins from a phase-1 read (pin 1 pulled up) and from a phase-2 read (pin 1 sunk by the transistor). Pins 1..6 are bits 0..5, raw levels (1 = high), not inverted. The input processor pairs the reads on both sides of each phase change and passes in each pair, every 3.2 ms (`docs/scanner.md`).
 
 ## Truth table
 

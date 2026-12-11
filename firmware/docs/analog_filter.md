@@ -4,7 +4,7 @@ Turns the readings of one analog channel (pot or joystick axis on the 74HC4051) 
 
 ## Input
 
-One reading per mux visit (about every 2.4 ms per channel with the scan schedule of FIRMWARE_PLAN.md §4.2), in **millivolts**: the first conversion after the mux switched thrown away, the rest averaged, and the result converted with the ADC calibration. That part is the caller's job. Time is passed in as `Micros`.
+One reading per mux visit (every 6.4 ms per channel, `docs/scanner.md`), in **millivolts**: the slot's 4 conversions averaged and converted with the ADC calibration. That part is the caller's job. Time is passed in as `Micros`.
 
 ## Stages
 

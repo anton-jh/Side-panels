@@ -27,6 +27,15 @@ void Console::poll() {
     port_.flush();
 }
 
+bool Console::addStats(const ConsoleStatsSource& source) {
+    if (statsSourceCount_ == kMaxStatsSources) {
+        ++statsRejected_;
+        return false;
+    }
+    statsSources_[statsSourceCount_++] = &source;
+    return true;
+}
+
 void Console::cmdHelp(CommandArgs, TextOut& out) {
     shell_.printHelp(out);
 }
@@ -45,4 +54,8 @@ void Console::cmdStats(CommandArgs, TextOut& out) {
     out.printf("console_dropped    %" PRIu32 "\n", port_.droppedByteCount());
     out.printf("console_format     %" PRIu32 "\n", port_.formatErrorCount());
     shell_.printStats(out);
+    out.printf("stats_rejected     %" PRIu32 "\n", statsRejected_);
+    for (std::size_t i = 0; i < statsSourceCount_; ++i) {
+        statsSources_[i]->printStats(out);
+    }
 }

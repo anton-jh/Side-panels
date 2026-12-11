@@ -167,7 +167,9 @@ types, descriptor and report sender are in `lib/core` so they can be tested (`jo
 `hid` console command (`hid_test_command`). A chain read and its console views are in `lib/core`
 (`raw_chain`, `raw_chain_view`); the `raw` command is in `lib/hal` (`raw_command`). Analog noise statistics
 and their console views are in `lib/core` (`analog_stats`, `analog_view`); the `analog` command is in
-`lib/hal` (`analog_command`). Console argument parsers are in `lib/core` (`console_args`).
+`lib/hal` (`analog_command`). Console argument parsers are in `lib/core` (`console_args`). The scanner
+is `lib/hal/scanner_task` (not `scanner`); one tick end to end is `lib/core/scan_loop.h`, its output
+`lib/core/scanner_snapshot.h`. The `inputs` view is `lib/core/inputs_view` and `lib/hal/inputs_command`.
 
 ```
 firmware/
@@ -196,7 +198,7 @@ firmware/
       hw_pins.h             #   §1.1
       shift_chain.*         #   ✓ 8 × (N + 2)-bit chain read (bit-bang first, SPI later)
       mux_adc.*             #   ✓ address lines, ADC oneshot + calibration
-      scanner.*             #   the timed scan task (core 1)
+      scanner_task.*        #   ✓ the timed scan task (core 1); one tick is lib/core/scan_loop.h
       link_uart.*           #   UART1 + framing + statistics
       status_led.*
   src/
@@ -265,8 +267,8 @@ integrity, and with CP and PL bussed through 8–10 modules (about 25–30 cm of
 header joint per module), that matters.
 
 **✓ Done (bit-bang): `lib/hal/shift_chain.*`, `docs/shift_chain.md`.** Changes from below: the
-clock is 1 MHz for now (unit A: about 107 µs per read). Two tail bytes are read past the last
-module on every read and should be `0xFF`. `SR_Q7` has the internal pull-down, so a missing chain
+clock is 2 MHz (unit A: about 54 µs per read), so a read fits a 200 µs tick with an ADC
+conversion (§4.2). Two tail bytes are read past the last module on every read and should be `0xFF`. `SR_Q7` has the internal pull-down, so a missing chain
 reads all 0. Checked on both units.
 
 Sequence:
@@ -307,6 +309,15 @@ sequence continues after an overrun. A rotary pair is the last read before a pha
 the first read after it (100 µs apart), so there are two pairs per frame, one every 1.2 ms,
 which keeps phase mixes rare. The processor also takes the analog readings and fills
 `InputState`; `ready` = 50 ms since the first chain read.
+
+**✓ Done (core-1 task, M3): `lib/core/scan_loop.h`, `lib/hal/scanner_task.*`, `docs/scanner.md`.**
+Changes from below, because a oneshot ADC conversion takes about 46 µs (§4.3): the tick is
+**200 µs (5 kHz)** and the slot **4 ticks**, with **one conversion per tick**; the slot's 4
+conversions are averaged, none thrown away (the first comes a whole tick after the switch).
+Each channel is visited every 6.4 ms (≈ 156 Hz), rotary pairs come every 3.2 ms, and a frame is
+6.4 ms. The scanner publishes a snapshot (InputState + raw chain + visits + counters) every 5 ticks
+(1 kHz) under a `portMUX` spinlock. The task runs at `configMAX_PRIORITIES - 1` so the core's
+unpinned USB task stays on core 0. Stall handling (neutral outputs, LED) moves to M4.
 
 ADDR0–2 drive the 4051, and ADDR2 also sets the rotary phase (§1.5).
 After any change, things need time to settle (mux output, cable capacitance, BJT turn-off
@@ -358,9 +369,9 @@ command that reports per-channel noise (§10).
 **✓ Done: `lib/hal/mux_adc.*`, `docs/analog.md`.** The `analog` console command measures noise
 and settling with an adjustable settle time. If the ADC calibration can't be set up, mV are a
 linear estimate and the console says so. Filter tuning (§5.5) moves to M3, at the real scan rate.
-Measured on unit A: a channel visit (5 oneshot conversions) takes about 230 µs, more than a whole
-100 µs tick, so M3 must change how the ADC fits into the schedule (continuous/DMA mode, or spread
-the conversions over ticks). No extra settle wait is needed: 0 µs reads the same as 200 µs. A 10 k
+Measured on unit A: a oneshot conversion takes about 46 µs, so M3 spreads a visit's conversions
+over the ticks of a slot (§4.2). With the scanner running, `analog` shows the scanner's visits and
+the settle-time knob is gone. No extra settle wait is needed: 0 µs reads the same as 200 µs. A 10 k
 pot at rest reads with about 0.7 mV standard deviation.
 
 * **The 100 nF caps (C12–C19) will be fitted.** When the mux switches, the 4051 output node
@@ -1161,11 +1172,11 @@ B never waits for A and works the same whether or not A is listening.
 
 * **USB CDC console** on both boards (on A it is part of the composite device):
   * `raw`: live view of the raw chain bits, one row per module (M1…MN), plus two extra bytes past the end that should always read `0xFF`; `raw watch` prints each change (✓, `docs/console.md`)
-  * `inputs`: debounced named inputs, encoder counts, selector positions
+  * `inputs`: debounced named inputs, encoder counts, selector positions (✓ debounced pins, encoders, rotaries, analog, diagnostics, `inputs watch`; names come with the mapping, selectors with M6)
   * `rotary`: every decoded rotary code (phase 1 + phase 2) with a timestamp while turning, to measure chatter and tune `kRotaryStableTime`
   * `analog`: per-channel mV, noise (min/max/stddev over 1 s), with the settle time adjustable live (✓, `docs/console.md`)
   * `link`: frames/s, CRC errors, COBS errors, last-seen, B's bootId/wiringHash
-  * `stats`: scan rate, overruns, invalid rotary codes
+  * `stats`: scan rate, overruns, invalid rotary codes (✓ scan rate, overruns, longest tick, snapshot age; invalid rotary codes are in `inputs`)
   * `hid` (A): USB HID status; sets test outputs by hand (✓, `docs/console.md`)
   * `ident`: prints the name of any input that changes, so you can find which wire is which
   * `cal`: interactive axis calibration, stored in NVS
@@ -1211,7 +1222,7 @@ B never waits for A and works the same whether or not A is listening.
 | M0 ✓ | Toolchain, both envs + native tests build, LED blinks, console works | `pio run` builds A and B. Console: `help`, `version`, `stats` (`docs/console.md`). Not yet run on hardware. |
 | M1 | Shift chain driver | `raw` shows correct bits for every terminal of every module; bytes past the end read `0xFF`; CP and PL checked on a logic analyzer at the last module. ✓ Driver and `raw`/`raw watch` done (§4.1, `docs/shift_chain.md`). Both units (A: 11 modules, B: 6): every terminal checked with `raw watch`, tail reads `0xFF`. The logic analyzer check remains. |
 | M2 ✓ | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen. ✓ Driver and `analog` done (§4.3, `docs/analog.md`). Checked on unit A: a 10 k pot follows on two channels, a grounded channel reads ≤ 1 mV, no settle wait needed, a visit takes about 230 µs (M3 must rework the ADC part of the schedule). Filter tuning moved to M3. |
-| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). The core-1 task remains. Selectors moved to M6. |
+| M3 | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). ✓ Core-1 task, snapshot handover and `inputs`/`inputs watch` done (§4.2, `docs/scanner.md`); the bench check and filter tuning remain. Selectors moved to M6. |
 | M4 | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6), and checked on a loose S3-Zero. The 1:1 mode remains (needs the scanner). |
 | M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
 | M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |

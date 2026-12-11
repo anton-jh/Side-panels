@@ -5,14 +5,15 @@
 #include "command_table.h"
 #include "console.h"
 #include "raw_chain.h"
-#include "shift_chain.h"
+#include "scanner_task.h"
 #include "text_out.h"
 
-// The console `raw` command: raw chain levels, one row per module plus the tail bytes; `raw watch`
-// prints every pin change until Enter. Reads the chain itself (docs/shift_chain.md).
+// The console `raw` command: the scanner's last raw chain read, one row per module plus the tail
+// bytes; `raw watch` prints every pin change until Enter (docs/shift_chain.md). The scanner
+// publishes about once per millisecond, so a bounce shorter than that can fall between two looks.
 class RawCommand final : public ConsoleWatch {
 public:
-    explicit RawCommand(ShiftChain& chain) : chain_(chain), last_(0) {}
+    explicit RawCommand(const ScannerTask& scanner) : scanner_(scanner), last_(0) {}
 
     void begin(Console& console);
 
@@ -20,11 +21,9 @@ public:
 
 private:
     void cmdRaw(CommandArgs args, TextOut& out);
-    RawChain read();
 
-    ShiftChain& chain_;
+    const ScannerTask& scanner_;
     Console* console_ = nullptr;
     RawChain last_;
-    uint32_t reads_ = 0;
-    uint32_t tailErrors_ = 0;
+    uint32_t lastSequence_ = 0;
 };

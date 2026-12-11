@@ -29,19 +29,20 @@ Debug console on USB, on both units: `pio device monitor`.
 |---|---|
 | `help` | all commands |
 | `version` | unit (A/B), firmware (commit hash, `-dirty` if built from uncommitted changes, `-dirty?` if git couldn't tell), build time, Arduino core and ESP-IDF versions |
-| `stats` | uptime and the console's error counters (below) |
+| `stats` | uptime, the console's error counters and the scanner's counters (below) |
 | `raw` | raw levels of the shift-register chain; `raw watch` prints every change (below) |
 | `analog` | the 4051 channels in mV; `analog watch` prints noise per channel (below) |
+| `inputs` | the debounced inputs, encoder counts, rotary positions, filtered analog; `inputs watch` prints every change (below) |
 | `hid` | unit A only: USB HID status and the test outputs; sets test outputs (below) |
 
 ## `raw`
 
-Reads the chain itself, on demand (`docs/shift_chain.md`).
+The scanner's last chain read, from its snapshot (`docs/shift_chain.md`).
 
 | Command | Does |
 |---|---|
-| `raw` | one read: the rows and counters below |
-| `raw watch` | the same, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0` (time since boot, row, J1 pin, old -> new level). Not debounced. |
+| `raw` | the last read: the rows and counters below |
+| `raw watch` | the same, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0` (time of the read, row, J1 pin, old -> new level). Not debounced; snapshots come about once per millisecond, so a shorter bounce can be missed. |
 
 | Label | Shows |
 |---|---|
@@ -49,19 +50,18 @@ Reads the chain itself, on demand (`docs/shift_chain.md`).
 | `M1` … `Mn` | one row per module: levels of J1 pins 1..8 (1 = inactive, 0 = switched to GND), then the byte in hex |
 | `end+1`, `end+2` | the two tail bytes clocked past the last module; always `ff` on a correct chain |
 | `tail_ok` | `yes` if both tail bytes read `ff` |
-| `reads` | chain reads by `raw` since boot |
-| `tail_errors` | reads by `raw` whose tail wasn't `ff` |
+| `reads` | chain reads by the scanner since boot |
+| `tail_errors` | of those, reads whose tail wasn't `ff` |
 | `pin_setup` | GPIO driver calls that failed while setting up the chain pins at boot; should always be 0 |
 
 ## `analog`
 
-Reads the mux and ADC itself, on demand (`docs/analog.md`).
+Each channel's visits from the scanner's snapshots (`docs/analog.md`). A visit is 4 conversions averaged, every 6.4 ms per channel.
 
 | Command | Does |
 |---|---|
-| `analog` | one reading per channel, then the status labels |
-| `analog watch` | the status labels, then every second a noise table over that second, until Enter |
-| `analog settle <0-1000>` | the wait in µs between switching channel and converting; default 20 |
+| `analog` | each channel's last visit, then the status labels |
+| `analog watch` | the status labels, then every second a noise table over that second's visits, until Enter |
 
 Anything else prints the usage lines.
 
@@ -69,18 +69,51 @@ Anything else prints the usage lines.
 |---|---|
 | `ch` | 4051 channel |
 | `j5` | its J5 terminal pin (8 − channel) |
-| `mv` | one reading (`analog`) |
+| `mv` | the last visit (`analog`) |
 | `mean`, `min`, `max`, `pp` | over the last second, mV; `pp` = max − min (`analog watch`) |
 | `sd` | standard deviation over the last second, mV |
-| `n` | readings in that second |
+| `n` | visits in that second (about 156) |
 
 | Label | Shows |
 |---|---|
-| `settle_us` | the current settle time |
-| `adc_us` | how long the last channel visit's 5 conversions took |
 | `adc_cali` | `yes`: factory calibration in use; `no`: linear estimate (couldn't set it up) |
 | `adc_errors` | failed conversions since boot; should stay 0 |
 | `adc_setup` | driver calls that failed while setting up the mux pins, the ADC and its calibration at boot; should always be 0 |
+
+## `inputs`
+
+The unit's `InputState` from the scanner's snapshot: what unit B sends to unit A and what the mapping will use (`docs/scanner.md`).
+
+| Command | Does |
+|---|---|
+| `inputs` | every field below |
+| `inputs watch` | `inputs`, then one line per change until Enter |
+
+| Label | Shows |
+|---|---|
+| `ready` | `yes` once every debouncer and filter has filled, 50 ms after the first scan |
+| `M1` … `Mn` | J1 pins that are active after debouncing, e.g. `1 5 8`; `-` for none |
+| `encoder 1` … | cumulative count per encoder in wiring-table order; wraps at ±32768 |
+| `rotary 1` … | position 1–12 as on the switch, `?` until one is known |
+| `ch 0` … | filtered mV, only for channels marked `Used` in the wiring table |
+| `rotary_invalid` | rotary codes that match no position, since boot |
+| `encoder_skipped` | encoder samples where both contacts changed at once (a state was missed) |
+| `analog_order` | analog samples refused for an out-of-order time; should stay 0 |
+| `scan_overruns` | scanner ticks a whole period late or more |
+| `link_rx_errors` | not used yet (M5) |
+
+`inputs watch` lines, each starting with the time in ms:
+
+| Line | Means |
+|---|---|
+| `M3 pin 5 on` / `off` | a pin changed after debouncing. Pins that belong to an encoder or rotary are left out. |
+| `encoder 1  12 -> 13` | the count changed |
+| `rotary 1  3 -> 4` | the position changed |
+| `ch 0  1183 -> 1190 mV` | the filtered value moved past its hysteresis |
+| `ready yes` | the unit became ready |
+| `rotary_invalid  0 -> 1` | a diagnostic counter went up |
+
+To find an encoder's steps per detent, use `raw watch` on its two pins: count the lines for one click (`docs/encoders.md`).
 
 ## `hid` (unit A)
 
@@ -126,6 +159,14 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 | `console_too_many` | discarded lines: too many tokens |
 | `console_unknown` | unknown commands |
 | `console_rejected` | commands that couldn't be registered (table full or duplicate name); should always be 0 |
+| `stats_rejected` | parts that couldn't add lines to `stats` (all slots taken); should always be 0 |
+| `scan_started` | `yes` if the scanner task started |
+| `scan_ticks` | scanner ticks since boot |
+| `scan_rate_hz` | average ticks per second since the first tick; 5000 |
+| `scan_overruns` | ticks a whole period late or more; the schedule restarted from then |
+| `scan_longest_us` | the longest tick's work since boot, from its start to the end of publishing; must stay well under 200 |
+| `scan_age_ms` | age of the last snapshot; about 0–1, or −1 before the first one. Larger means the scanner stalled. |
+| `scan_probe_setup` | failed GPIO setup calls for the AUX0 tick probe at boot; should always be 0 |
 
 ## Code
 
@@ -139,8 +180,10 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 - `lib/hal/console_port.*`: `Serial` without blocking; turns `'\n'` into CRLF.
 - `src/board_a/usb_console.*`: unit A's "port open" check; unit B's is in `src/board_b/main.cpp`.
 - `lib/hal/console.*`: ties them together and owns `help`, `version` and `stats`. Unit-specific
-  commands are added with `Console::add`.
+  commands are added with `Console::add`, more `stats` lines with `Console::addStats`
+  (`ConsoleStatsSource`).
 - `lib/core/console_args.*`: argument parsers shared by the commands (numbers, `on`/`off`).
 - `lib/hal/raw_command.*`: the `raw` command (`docs/shift_chain.md`).
 - `lib/hal/analog_command.*`: the `analog` command (`docs/analog.md`).
+- `lib/core/inputs_view.*`, `lib/hal/inputs_command.*`: the `inputs` command and the scanner's `stats` lines.
 - `src/board_a/hid_test_command.*`: the `hid` command.

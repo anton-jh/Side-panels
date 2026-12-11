@@ -13,7 +13,8 @@ public:
 
     void begin();
 
-    // Takes about 2 µs + 1 µs per bit (8 × (modules + 2) bits). Busy-waits; never yields.
+    // Takes about 2 µs + 0.5 µs per bit (8 × (modules + 2) bits). Busy-waits; never yields.
+    // After begin(), used only by the scanner task.
     RawChain read();
 
     // GPIO driver calls in begin() that failed. Should be 0.

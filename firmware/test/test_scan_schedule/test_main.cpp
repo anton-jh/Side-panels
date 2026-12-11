@@ -11,16 +11,18 @@ using namespace std::chrono_literals;
 namespace {
 
 constexpr Micros kStart = 5000us;
+// The tests are written for this timing, not for the defaults.
+constexpr ScanTiming kTiming{.tick = 100us, .ticksPerSlot = 3};
 
 // A schedule whose clock has been started at kStart.
-ScanSchedule started(ScanTiming timing = {}) {
+ScanSchedule started(ScanTiming timing = kTiming) {
     ScanSchedule schedule(timing);
     schedule.poll(kStart);
     return schedule;
 }
 
 void test_first_poll_only_starts_the_clock() {
-    ScanSchedule schedule;
+    ScanSchedule schedule{kTiming};
     TEST_ASSERT_FALSE(schedule.poll(kStart).has_value());
     TEST_ASSERT_FALSE(schedule.poll(kStart + 99us).has_value());
     const std::optional<ScanTick> tick = schedule.poll(kStart + 100us);
@@ -118,7 +120,7 @@ void test_custom_timing() {
 
 void test_works_after_hours_of_uptime() {
     constexpr Micros kLater = 30h;
-    ScanSchedule schedule;
+    ScanSchedule schedule{kTiming};
     schedule.poll(kLater);
     TEST_ASSERT_TRUE(schedule.poll(kLater + 100us).has_value());
     TEST_ASSERT_FALSE(schedule.poll(kLater + 150us).has_value());

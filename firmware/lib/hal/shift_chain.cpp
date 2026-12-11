@@ -10,10 +10,11 @@
 namespace {
 
 // FIRMWARE_PLAN.md §4.1: the 74HC165 needs tens of ns for each of these; 1 µs costs nothing.
-// The clock is 1 MHz, slow enough for CP and PL bussed through 12 modules.
+// The clock is 2 MHz: slow enough for CP and PL bussed through 12 modules, fast enough that a
+// read fits a scanner tick together with an ADC conversion (docs/scanner.md).
 constexpr uint32_t kPlLowNs = 1000;
 constexpr uint32_t kSettleNs = 1000;
-constexpr uint32_t kHalfPeriodNs = 500;
+constexpr uint32_t kHalfPeriodNs = 250;
 
 uint32_t nsToCycles(uint32_t ns) {
     return (ns * esp_rom_get_cpu_ticks_per_us() + 999) / 1000;

@@ -8,7 +8,7 @@ Debounces the shift-register inputs, 8 bits per module. Algorithm: "confirm, the
 
 | Parameter | Default | Note |
 |---|---|---|
-| confirm | 300 µs | about 3 samples at 10 kHz |
+| confirm | 300 µs | 2 samples at the scanner's 5 kHz |
 | lockout | 8 ms | |
 
 Latency is about the confirm time. Times are in microseconds, not samples, so the result doesn't change with the scan rate (tested at 10 kHz and 5 kHz). Contact bounce shorter than the confirm time never gets accepted; the change then comes when the bounce stops, plus the confirm time.

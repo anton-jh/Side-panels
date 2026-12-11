@@ -6,9 +6,9 @@
 #include "analog_command.h"
 #include "console.h"
 #include "hid_test_command.h"
-#include "mux_adc.h"
+#include "inputs_command.h"
 #include "raw_command.h"
-#include "shift_chain.h"
+#include "scanner_task.h"
 #include "status_led.h"
 #include "usb_console.h"
 #include "usb_hid.h"
@@ -20,10 +20,10 @@ namespace {
 
 StatusLed statusLed;
 Console console{"A", usbConsolePortOpen};
-ShiftChain chain{wiring_a::kScanner.numModules};
-RawCommand rawCommand{chain};
-MuxAdc mux;
-AnalogCommand analogCommand{mux};
+ScannerTask scanner{wiring_a::kScanner};
+RawCommand rawCommand{scanner};
+AnalogCommand analogCommand{scanner};
+InputsCommand inputsCommand{scanner, wiring_a::kScanner};
 UsbHid usbHid;
 // The only source of HID outputs until a mode maps the inputs.
 HidTestCommand hidTest{usbHid};
@@ -33,10 +33,10 @@ HidTestCommand hidTest{usbHid};
 void setup() {
     statusLed.begin();
     console.begin();
-    chain.begin();
+    scanner.begin();
     rawCommand.begin(console);
-    mux.begin();
     analogCommand.begin(console);
+    inputsCommand.begin(console);
     hidTest.begin(console);
 }
 

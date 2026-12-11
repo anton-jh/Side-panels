@@ -31,23 +31,23 @@ Bit-banged on GPIO4 (PL), GPIO5 (CP) and GPIO6 (Q7), `lib/hal/shift_chain.*`:
 1. AUX2 (GPIO11) high.
 2. PL low for 1 µs: every module latches its inputs. Q7 now shows module 1's J1 pin 1.
 3. PL high, wait 1 µs.
-4. 8 × (modules + 2) times: sample Q7, CP high for 0.5 µs, CP low for 0.5 µs. The 74HC165 shifts on the rising edge, so each sample is taken a full half period after the previous shift.
+4. 8 × (modules + 2) times: sample Q7, CP high for 0.25 µs, CP low for 0.25 µs. The 74HC165 shifts on the rising edge, so each sample is taken a full half period after the previous shift.
 5. AUX2 low.
 
-- Clock: 1 MHz. Unit A (11 modules + 2 tail bytes = 104 bits) takes about 107 µs per read, unit B (64 bits) about 67 µs.
+- Clock: 2 MHz, so a read fits a scanner tick together with an ADC conversion. Unit A (11 modules + 2 tail bytes = 104 bits) takes about 54 µs per read, unit B (64 bits) about 34 µs.
 - Interrupts are not blocked. One that lands mid-read only stretches a clock phase; the 74HC165 doesn't care.
 - PL and CP use the weakest drive strength (`GPIO_DRIVE_CAP_0`). With the 47 Ω series resistors this slows the edges, so CP rings less: the 74HC165's clock input has no Schmitt trigger, and ringing could shift twice.
 - PL idles high, CP idles low.
 
 ## Who reads the chain
 
-- Only the `raw` console command for now: once per `raw`, and once per console pass (about 1 kHz) during `raw watch`. Reads run on core 0 in `loop()`.
-- The scanner task on core 1 (M3) will be the only reader once it exists.
+- Only the scanner task on core 1, once per tick (5 kHz, `docs/scanner.md`). It counts reads whose tail isn't `ff`.
+- The `raw` command shows the last read from the scanner's snapshots, which come about once per millisecond.
 
 ## Console
 
-- `raw`: one read; a row per module and tail byte; then `tail_ok`, `reads`, `tail_errors` (reads by `raw` whose tail wasn't `ff`) and `pin_setup` (failed GPIO setup calls at boot, always 0). See `docs/console.md`.
-- `raw watch`: the same rows, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0`. No debouncing, so contact bounce shows up as several lines.
+- `raw`: the last read; a row per module and tail byte; then `tail_ok`, `reads` (scanner reads since boot), `tail_errors` (of those, reads whose tail wasn't `ff`) and `pin_setup` (failed GPIO setup calls at boot, always 0). See `docs/console.md`.
+- `raw watch`: the same rows, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0`. No debouncing, so contact bounce shows up as several lines; a bounce shorter than about 1 ms can fall between two snapshots.
 
 ## Checking with a logic analyzer
 
@@ -61,7 +61,7 @@ An 8-channel 24 MHz USB analyzer works with **PulseView** (sigrok, free). In Pul
    - D2: Q7 at the main board (J3 pin 4), or DS of any module
    - D3: AUX2 (J4)
 3. Sample rate 12 or 24 MHz, 1 M samples. Trigger on D3 rising.
-4. Run `raw watch` on the console so the chain is read about 1000 times a second.
+4. The scanner reads the chain every 200 µs on its own; no console command is needed.
 5. Look for:
    - exactly 8 × (modules + 2) CP pulses per AUX2-high window (104 on unit A, 64 on unit B);
    - no extra short pulses or glitches on CP, and none on PL while CP is running;

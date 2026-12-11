@@ -98,7 +98,7 @@ struct Rig {
 
     int8_t rotary() const { return state().rotaryPos[0]; }
 
-    ScanSchedule schedule;
+    ScanSchedule schedule{ScanTiming{.tick = 100us, .ticksPerSlot = 3}};
     InputProcessor processor;
     Micros now = 1000us;
     Chain chain = kNothingActive;

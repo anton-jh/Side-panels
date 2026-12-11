@@ -7,9 +7,10 @@
 #include "scan_time.h"
 
 // FIRMWARE_PLAN.md §4.2, docs/scanner.md.
+// 5 kHz: one chain read plus one ADC conversion (about 46 µs, docs/analog.md) per tick.
 struct ScanTiming {
-    Micros tick = std::chrono::microseconds{100};  // one chain read: 10 kHz
-    uint8_t ticksPerSlot = 3;                      // chain reads per 4051 address
+    Micros tick = std::chrono::microseconds{200};  // one chain read and one ADC conversion
+    uint8_t ticksPerSlot = 4;                      // ticks per 4051 address: 4 conversions averaged
 };
 
 // A 74HC4051 channel (= its address on ADDR0..2), 0..7.
@@ -27,9 +28,9 @@ constexpr RotaryPhase phaseOf(MuxChannel channel) {
     return (channel.value & 0b100) == 0 ? RotaryPhase::One : RotaryPhase::Two;
 }
 
-// What to do in one tick: read the chain (taken under `channel`, which has settled). On the last
-// tick of a slot, also run the ADC on `channel`, then switch the mux to `next`. Address and phase
-// change only there, so the next read is a whole tick later.
+// What to do in one tick: read the chain and run one ADC conversion, both under `channel`, which
+// has settled. On the last tick of a slot, then switch the mux to `next`. Address and phase change
+// only there, so the next read and conversion are a whole tick later.
 struct ScanTick {
     MuxChannel channel;
     bool lastInSlot = false;

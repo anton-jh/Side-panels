@@ -8,9 +8,6 @@
 
 namespace {
 
-constexpr int kDiscardedConversions = 1;
-constexpr int kAveragedConversions = 4;
-
 // 12 dB attenuation: the widest range. The S3 is only usable up to about 3.1 V there, so the top
 // few percent of pot travel read as max (FIRMWARE_PLAN.md §1.6).
 constexpr adc_atten_t kAttenuation = ADC_ATTEN_DB_12;
@@ -80,36 +77,27 @@ void MuxAdc::setChannel(MuxChannel channel) {
     GPIO.out_w1tc = kAddressMask & ~high;
 }
 
-uint16_t MuxAdc::readMillivolts() {
+std::optional<uint16_t> MuxAdc::convert() {
     if (adc_ == nullptr) {
-        return 0;
+        return std::nullopt;
     }
     GPIO.out_w1ts = 1u << pins::kProbeAdc;
     int raw = 0;
-    for (int i = 0; i < kDiscardedConversions; ++i) {
-        readErrors_ += adc_oneshot_read(adc_, channel_, &raw) != ESP_OK;
-    }
-    int sum = 0;
-    int good = 0;
-    for (int i = 0; i < kAveragedConversions; ++i) {
-        if (adc_oneshot_read(adc_, channel_, &raw) == ESP_OK) {
-            sum += raw;
-            ++good;
-        } else {
-            ++readErrors_;
-        }
-    }
+    const bool ok = adc_oneshot_read(adc_, channel_, &raw) == ESP_OK;
     GPIO.out_w1tc = 1u << pins::kProbeAdc;
-    return good == 0 ? 0 : toMillivolts((sum + good / 2) / good);
+    if (!ok) {
+        return std::nullopt;
+    }
+    return static_cast<uint16_t>(raw);
 }
 
-uint16_t MuxAdc::toMillivolts(int raw) {
-    if (cali_ != nullptr) {
-        int mv = 0;
-        if (adc_cali_raw_to_voltage(cali_, raw, &mv) == ESP_OK) {
-            return static_cast<uint16_t>(mv < 0 ? 0 : mv);
-        }
-        ++readErrors_;
+std::optional<uint16_t> MuxAdc::toMillivolts(uint16_t raw) const {
+    if (cali_ == nullptr) {
+        return static_cast<uint16_t>(raw * kUncalibratedFullScaleMv / kRawMax);
     }
-    return static_cast<uint16_t>(raw * kUncalibratedFullScaleMv / kRawMax);
+    int mv = 0;
+    if (adc_cali_raw_to_voltage(cali_, raw, &mv) != ESP_OK) {
+        return std::nullopt;
+    }
+    return static_cast<uint16_t>(mv < 0 ? 0 : mv);
 }

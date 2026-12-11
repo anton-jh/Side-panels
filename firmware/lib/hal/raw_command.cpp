@@ -3,8 +3,6 @@
 #include <cinttypes>
 #include <cstring>
 
-#include <esp_timer.h>
-
 #include "raw_chain_view.h"
 
 void RawCommand::begin(Console& console) {
@@ -19,31 +17,32 @@ void RawCommand::cmdRaw(CommandArgs args, TextOut& out) {
                   "       raw watch\n");
         return;
     }
+    const ScannerSnapshot snapshot = scanner_.snapshot();
+    if (snapshot.sequence == 0) {
+        out.print("error: no scan yet\n");
+        return;
+    }
 
-    last_ = read();
-    printRawChain(last_, out);
-    out.printf("tail_ok      %s\n", last_.tailOk() ? "yes" : "no");
-    out.printf("reads        %" PRIu32 "\n", reads_);
-    out.printf("tail_errors  %" PRIu32 "\n", tailErrors_);
-    out.printf("pin_setup    %" PRIu32 "\n", chain_.setupErrorCount());
+    printRawChain(snapshot.chain, out);
+    out.printf("tail_ok      %s\n", snapshot.chain.tailOk() ? "yes" : "no");
+    out.printf("reads        %" PRIu32 "\n", snapshot.stats.ticks);
+    out.printf("tail_errors  %" PRIu32 "\n", snapshot.stats.tailErrors);
+    out.printf("pin_setup    %" PRIu32 "\n", scanner_.chainSetupErrors());
     if (watch) {
+        last_ = snapshot.chain;
+        lastSequence_ = snapshot.sequence;
         out.print("watching, Enter stops\n");
         console_->startWatch(*this);
     }
 }
 
 void RawCommand::poll(TextOut& out) {
-    const RawChain now = read();
-    const auto timeMs = static_cast<uint32_t>(esp_timer_get_time() / 1000);
-    printRawChanges(last_, now, timeMs, out);
-    last_ = now;
-}
-
-RawChain RawCommand::read() {
-    const RawChain chain = chain_.read();
-    ++reads_;
-    if (!chain.tailOk()) {
-        ++tailErrors_;
+    const ScannerSnapshot snapshot = scanner_.snapshot();
+    if (snapshot.sequence == lastSequence_) {
+        return;
     }
-    return chain;
+    const auto timeMs = static_cast<uint32_t>(snapshot.at.count() / 1000);
+    printRawChanges(last_, snapshot.chain, timeMs, out);
+    last_ = snapshot.chain;
+    lastSequence_ = snapshot.sequence;
 }
