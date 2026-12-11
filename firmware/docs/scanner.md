@@ -103,7 +103,7 @@ Each tick:
 - **Handover:** each published snapshot is copied into one buffer under a `portMUX` spinlock. `snapshot()` copies it out under the same lock. A copy is 312 bytes; on unit A the scanner's side takes at most about 9 µs, outside the tick's measured work.
 - AUX0 (GPIO13, J4) toggles at the start of every tick, for a logic analyzer. AUX2 is high during the chain read, AUX1 during the conversion.
 
-Measured on unit A (11 modules), average per tick: chain read 62 µs, input processing 4 µs, conversion 47 µs; plus finishing a visit (about 20 µs) on the last tick of a slot, or publishing (about 12 µs) on the first. The longest tick per second is 136–143 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`, about 230 µs: one slow tick at start-up) and over the last whole second (`scan_recent_us`).
+Measured on unit A (11 modules), average per tick: chain read 62 µs, input processing 4 µs, conversion 47 µs; plus finishing a visit (about 20 µs) on the last tick of a slot, or publishing (about 12 µs) on the first. The longest tick per second is 146–160 µs of the 200 µs on unit A with the 1:1 mapping running on core 0, and up to about 190 µs while the console prints. `stats` shows the longest one since boot (`scan_longest_us`, about 230 µs: one slow tick at start-up) and over the last whole second (`scan_recent_us`).
 
 ## Stall
 
