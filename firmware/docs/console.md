@@ -168,7 +168,9 @@ The HID outputs come from the 1:1 test mapping of unit A's inputs (`docs/one_to_
 | `scan_overruns` | ticks a whole period late or more; the schedule restarted from then |
 | `scan_longest_us` | the longest tick's work since boot, from its start to the end of publishing; must stay well under 200 |
 | `scan_recent_us` | the same over the last whole second; 0 in the first second. Compare with `scan_longest_us` to tell a one-off from a regular slow tick. |
-| `scan_age_ms` | age of the last snapshot; about 0–1, or −1 before the first one. Larger means the scanner stalled. |
+| `scan_age_ms` | age of the last snapshot; about 0–1, or −1 before the first one |
+| `scan_stalled` | `yes` while no new snapshot came for 50 ms: the inputs are reported as neutral (`docs/scanner.md`) |
+| `scan_stalls` | times the scanner stalled since boot; should stay 0 |
 | `scan_probe_setup` | failed GPIO setup calls for the AUX0 tick probe at boot; should always be 0 |
 
 ## Code

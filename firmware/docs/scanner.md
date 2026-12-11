@@ -105,6 +105,14 @@ Each tick:
 
 Measured on unit A (11 modules), average per tick: chain read 62 µs, input processing 4 µs, conversion 47 µs; plus finishing a visit (about 20 µs) on the last tick of a slot, or publishing (about 12 µs) on the first. The longest tick per second is 136–143 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`, about 230 µs: one slow tick at start-up) and over the last whole second (`scan_recent_us`).
 
-Not done yet (M4): driving outputs to neutral and the LED error when the scanner stalls. `stats` shows `scan_age_ms`, the age of the last snapshot.
+## Stall
 
-Code: `lib/core/scan_schedule.*` (`ScanSchedule`, `ScanTiming`, `ScanTick`, `MuxChannel`, `RotaryPhase`), `lib/core/input_processor.*` (`InputProcessor`, `InputProcessorConfig`), `lib/core/scan_loop.h` (`ScanLoop`, `ScanHardware`, `ScanLoopConfig`), `lib/core/scanner_snapshot.h`, `lib/hal/scanner_task.*`. Tests: `test/test_scan_schedule`, `test/test_input_processor`, `test/test_scan_loop`.
+`ScannerWatchdog` (`lib/core/scanner_watchdog.h`) runs in each unit's `loop()` on core 0:
+
+- The scanner is live while the snapshot's `sequence` has changed within the last 50 ms (`kScannerStallTimeout`) of core 0's time. Snapshots come every 0.8 ms, so that is about 60 missed publishes.
+- The first `update()` starts the clock, so a scanner that never publishes counts as stalled 50 ms after the first `loop()`.
+- While stalled, unit A maps a neutral `InputState` (not `ready`), so every output is neutral (`docs/one_to_one.md`). Stale inputs are never reported.
+- The LED shows steady red (`docs/status_led.md`). `stats` shows `scan_stalled` and `scan_stalls`, the number of stalls since boot (`docs/console.md`).
+- As soon as the sequence moves again, the scanner is live again and the inputs come back.
+
+Code: `lib/core/scan_schedule.*` (`ScanSchedule`, `ScanTiming`, `ScanTick`, `MuxChannel`, `RotaryPhase`), `lib/core/input_processor.*` (`InputProcessor`, `InputProcessorConfig`), `lib/core/scan_loop.h` (`ScanLoop`, `ScanHardware`, `ScanLoopConfig`), `lib/core/scanner_snapshot.h`, `lib/core/scanner_watchdog.h`, `lib/hal/scanner_task.*`. Tests: `test/test_scan_schedule`, `test/test_input_processor`, `test/test_scan_loop`, `test/test_scanner_watchdog`.

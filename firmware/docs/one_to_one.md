@@ -17,7 +17,7 @@ Unit A's bench test mapping: every local input goes straight to a fixed joystick
 - An encoder's axis covers the whole range in 32 clicks, then wraps. Turning it clockwise moves the axis up (with `invert` set in the wiring table: down).
 - An unknown rotary position (before the first decode, or not fitted) presses no button.
 - JA buttons 97–128, JB buttons 49–128, both hats and the keyboard are unused.
-- Until the scanner's state is `ready` (`docs/scanner.md`), everything is neutral: buttons released, axes centred.
+- Until the scanner's state is `ready`, and while the scanner is stalled (`docs/scanner.md`), everything is neutral: buttons released, axes centred.
 - Unit B is not mapped. JB carries unit A's rotaries and encoders until unit B gets JB with the link (M5).
 - `fitsOneToOne()` checks the wiring table at compile time: at most 8 encoders.
 

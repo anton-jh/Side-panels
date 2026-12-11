@@ -6,6 +6,7 @@
 #include "console.h"
 #include "input_state.h"
 #include "scanner_task.h"
+#include "scanner_watchdog.h"
 #include "text_out.h"
 #include "wiring_types.h"
 
@@ -13,7 +14,8 @@
 // line per change until Enter. Also adds the scanner's lines to `stats` (docs/console.md).
 class InputsCommand final : public ConsoleWatch, public ConsoleStatsSource {
 public:
-    InputsCommand(const ScannerTask& scanner, const ScannerWiring& wiring) : scanner_(scanner), wiring_(wiring) {}
+    InputsCommand(const ScannerTask& scanner, const ScannerWatchdog& watchdog, const ScannerWiring& wiring)
+        : scanner_(scanner), watchdog_(watchdog), wiring_(wiring) {}
 
     void begin(Console& console);
 
@@ -24,6 +26,7 @@ private:
     void cmdInputs(CommandArgs args, TextOut& out);
 
     const ScannerTask& scanner_;
+    const ScannerWatchdog& watchdog_;
     ScannerWiring wiring_;
     Console* console_ = nullptr;
     InputState last_{};

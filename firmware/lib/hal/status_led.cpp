@@ -16,18 +16,18 @@ void StatusLed::begin() {
     beginUs_ = esp_timer_get_time();
     shown_ = Colour::Off;
     write(shown_);
-    update();
+    update(LedStatus{});
 }
 
-void StatusLed::update() {
-    const Colour colour = colourNow();
+void StatusLed::update(const LedStatus& status) {
+    const Colour colour = colourNow(status);
     if (colour != shown_) {
         shown_ = colour;
         write(colour);
     }
 }
 
-StatusLed::Colour StatusLed::colourNow() const {
+StatusLed::Colour StatusLed::colourNow(const LedStatus& status) const {
     // Boot self-test: red, green, blue, then off.
     const int64_t elapsedUs = esp_timer_get_time() - beginUs_;
     if (elapsedUs < 1 * kSelfTestStepUs) {
@@ -39,7 +39,7 @@ StatusLed::Colour StatusLed::colourNow() const {
     if (elapsedUs < 3 * kSelfTestStepUs) {
         return Colour::Blue;
     }
-    return Colour::Off;
+    return status.scannerStalled ? Colour::Red : Colour::Off;
 }
 
 void StatusLed::write(Colour colour) {
