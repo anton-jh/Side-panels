@@ -1,6 +1,6 @@
 # USB HID (unit A)
 
-Unit A shows up on the PC as one USB device with two joysticks, a keyboard and the console's USB serial port (FIRMWARE_PLAN.md §7.6). Until a mode maps the inputs, the outputs are set by hand with the console `hid` command (`docs/console.md`).
+Unit A shows up on the PC as one USB device with two joysticks, a keyboard and the console's USB serial port (FIRMWARE_PLAN.md §7.6). The outputs come from the 1:1 test mapping of unit A's inputs (`docs/one_to_one.md`), or from manual outputs set with the console `hid` command (`docs/console.md`).
 
 ## USB identity
 
@@ -74,6 +74,6 @@ The hat has its own byte; all 128 buttons stay available. The axis range is 15 b
 - `src/board_a/usb_hid.*`: HID interface registration, TinyUSB HID callbacks, `UsbHid`.
 - `src/board_a/usb_descriptors.cpp`, `usb_identity.h`: device descriptor and strings.
 - `src/board_a/usb_stack.h`: the core's TinyUSB header, with its warnings silenced.
-- `src/board_a/hid_test_command.*`: the `hid` console command and the test outputs.
+- `src/board_a/hid_test_command.*`: the `hid` console command and the manual outputs.
 
 Tests: `test/test_hid_outputs`, `test/test_hid_reports` (includes a descriptor walker that checks every report's size against the descriptor), `test/test_hid_report_sender`.

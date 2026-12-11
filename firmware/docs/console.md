@@ -33,7 +33,7 @@ Debug console on USB, on both units: `pio device monitor`.
 | `raw` | raw levels of the shift-register chain; `raw watch` prints every change (below) |
 | `analog` | the 4051 channels in mV; `analog watch` prints noise per channel (below) |
 | `inputs` | the debounced inputs, encoder counts, rotary positions, filtered analog; `inputs watch` prints every change (below) |
-| `hid` | unit A only: USB HID status and the test outputs; sets test outputs (below) |
+| `hid` | unit A only: USB HID status and the reported outputs; sets manual outputs (below) |
 
 ## `raw`
 
@@ -117,18 +117,19 @@ To find an encoder's steps per detent, use `raw watch` on its two pins: count th
 
 ## `hid` (unit A)
 
-Until a mode maps the inputs, the HID outputs are set by hand here (`docs/usb_hid.md`).
+The HID outputs come from the 1:1 test mapping of unit A's inputs (`docs/one_to_one.md`). With `hid manual on`, the manual outputs set here are reported instead (`docs/usb_hid.md`).
 
 | Command | Does |
 |---|---|
 | `hid` | status (below) |
-| `hid btn <ja\|jb> <1-128> <on\|off>` | presses or releases a joystick button |
+| `hid manual <on\|off>` | `on`: report the manual outputs; `off` (the default): report the 1:1 mapping |
+| `hid btn <ja\|jb> <1-128> <on\|off>` | presses or releases a manual joystick button |
 | `hid axis <ja\|jb> <x\|y\|z\|rx\|ry\|rz\|slider\|dial> <0-32767>` | sets an axis; 16384 is centre |
 | `hid hat <ja\|jb> <direction>` | `up`, `up-right`, `right`, `down-right`, `down`, `down-left`, `left`, `up-left`, `centre` |
 | `hid key <usage> <on\|off>` | presses or releases a key: HID usage `0x04`–`0xe7`, hex or decimal (`0x04` = A, `0xe0` = left Ctrl) |
-| `hid clear` | everything released, axes centred, hats centred |
+| `hid clear` | manual outputs: everything released, axes centred, hats centred |
 
-Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
+`btn`, `axis`, `hat`, `key` and `clear` change the manual outputs whether or not they are being reported. Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 
 | Label | Shows |
 |---|---|
@@ -137,7 +138,8 @@ Anything else prints the usage lines. `ja2`/`jb2` work too when enabled.
 | `usb_suspended` | the PC has suspended the bus (sleep) |
 | `hid_sent` | reports the endpoint accepted |
 | `hid_refused` | reports the endpoint refused; they are retried. Should stay 0. |
-| `ja buttons`, `ja axes`, `ja hat`, … | the test outputs per joystick; pressed buttons as ranges (`1-8 12`) |
+| `hid_source` | `1:1` or `manual`: what is being reported |
+| `ja buttons`, `ja axes`, `ja hat`, … | the reported outputs per joystick; pressed buttons as ranges (`1-8 12`) |
 | `keys` | keys held down, as HID usages |
 
 ## Error lines

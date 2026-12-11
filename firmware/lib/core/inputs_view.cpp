@@ -41,26 +41,6 @@ Text label(const char* name, std::size_t number, const char* separator = " ") {
     return text;
 }
 
-// Chain bits that belong to an encoder or a rotary, in InputState.board's layout.
-std::array<uint8_t, kMaxModules> claimedBits(const ScannerWiring& wiring) {
-    std::array<uint8_t, kMaxModules> claimed{};
-    const auto claim = [&claimed](Terminal terminal) {
-        if (terminal.byteIndex() < kMaxModules) {
-            claimed[terminal.byteIndex()] = static_cast<uint8_t>(claimed[terminal.byteIndex()] | (1u << terminal.bitInByte()));
-        }
-    };
-    for (const EncoderDef& encoder : wiring.encoders) {
-        claim(encoder.a);
-        claim(encoder.b);
-    }
-    for (const RotaryDef& rotary : wiring.rotaries) {
-        for (const Terminal& pin : rotary.pins) {
-            claim(pin);
-        }
-    }
-    return claimed;
-}
-
 struct Diagnostic {
     const char* name;
     uint16_t InputDiagnostics::*field;
@@ -103,7 +83,7 @@ void printInputChanges(const InputState& before, const InputState& after, const 
         out.printf("%" PRIu32 " ms  ready %s\n", timeMs, after.ready ? "yes" : "no");
     }
 
-    const std::array<uint8_t, kMaxModules> claimed = claimedBits(wiring);
+    const std::array<uint8_t, kMaxModules> claimed = claimedChainBits(wiring);
     for (std::size_t m = 0; m < after.numModules && m < kMaxModules; ++m) {
         const auto changed = static_cast<uint8_t>((before.board[m] ^ after.board[m]) & ~claimed[m]);
         for (int pin = 1; pin <= 8; ++pin) {

@@ -43,7 +43,7 @@ static_assert(wiringIsValid(kScanner));
 | `rotaries` | the terminals of switch pins 1..6, in that order. Pin 7 goes to GND; pin 1 also goes to a J2 terminal (FIRMWARE_PLAN.md §1.5). |
 | `analog` | per 4051 channel: `Used` or `Unused` (the default). Unused channels are not filtered and always read 0, so a floating input can't make unit B send frames all the time. |
 
-Plain buttons and switches need no entry: every chain bit is debounced and sent anyway.
+Plain buttons and switches need no entry: every chain bit is debounced and sent anyway. `claimedChainBits()` gives the chain bits the encoders and rotaries use, in `InputState.board`'s layout; views and the 1:1 mapping leave those bits out.
 
 ## Checks
 

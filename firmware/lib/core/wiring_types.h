@@ -83,6 +83,30 @@ struct ScannerWiring {
     std::array<AnalogUse, kNumAnalog> analog{};  // 4051 channel order; unused channels read 0
 };
 
+// Calls visit(Terminal) for every chain bit an encoder or a rotary uses, in table order.
+template <typename Visit>
+constexpr void forEachClaimedTerminal(const ScannerWiring& wiring, Visit&& visit) {
+    for (const EncoderDef& encoder : wiring.encoders) {
+        visit(encoder.a);
+        visit(encoder.b);
+    }
+    for (const RotaryDef& rotary : wiring.rotaries) {
+        for (const Terminal& pin : rotary.pins) {
+            visit(pin);
+        }
+    }
+}
+
+// The chain bits an encoder or a rotary uses, in InputState.board's layout (1 = claimed).
+constexpr std::array<uint8_t, kMaxModules> claimedChainBits(const ScannerWiring& wiring) {
+    std::array<uint8_t, kMaxModules> claimed{};
+    forEachClaimedTerminal(wiring, [&claimed](Terminal terminal) {
+        uint8_t& bits = claimed[terminal.byteIndex()];
+        bits = static_cast<uint8_t>(bits | (1u << terminal.bitInByte()));
+    });
+    return claimed;
+}
+
 enum class WiringError : uint8_t {
     None,
     NoModules,
@@ -109,7 +133,7 @@ constexpr WiringError checkWiring(const ScannerWiring& wiring) {
 
     std::array<bool, kMaxModules * 8> used{};
     WiringError error = WiringError::None;
-    const auto claim = [&](Terminal terminal) {
+    forEachClaimedTerminal(wiring, [&](Terminal terminal) {
         if (error != WiringError::None) {
             return;
         }
@@ -120,16 +144,7 @@ constexpr WiringError checkWiring(const ScannerWiring& wiring) {
         } else {
             used[terminal.chainBit()] = true;
         }
-    };
-    for (const EncoderDef& encoder : wiring.encoders) {
-        claim(encoder.a);
-        claim(encoder.b);
-    }
-    for (const RotaryDef& rotary : wiring.rotaries) {
-        for (const Terminal& pin : rotary.pins) {
-            claim(pin);
-        }
-    }
+    });
     return error;
 }
 

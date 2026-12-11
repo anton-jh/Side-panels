@@ -93,6 +93,19 @@ void test_chain_bit_used_twice() {
                      WiringError::ChainBitUsedTwice);
 }
 
+void test_claimed_chain_bits() {
+    constexpr std::array<uint8_t, kMaxModules> claimed = claimedChainBits(kExample);
+    static_assert(claimed[2] == 0xF0);  // encoders on M3 pins 1-4
+    static_assert(claimed[4] == 0xFC);  // rotary on M5 pins 1-6
+    for (std::size_t m = 0; m < kMaxModules; ++m) {
+        TEST_ASSERT_EQUAL_HEX8(m == 2 ? 0xF0 : m == 4 ? 0xFC : 0x00, claimed[m]);
+    }
+    constexpr std::array<uint8_t, kMaxModules> none = claimedChainBits({.numModules = 1});
+    for (const uint8_t bits : none) {
+        TEST_ASSERT_EQUAL_HEX8(0, bits);
+    }
+}
+
 constexpr std::array<EncoderDef, 2> kEncodersOtherPin = {
     {{T(M3, 1), T(M3, 2)}, {T(M3, 3), T(M3, 5), {StepsPerDetent{2}, true}}}};
 constexpr std::array<EncoderDef, 2> kEncodersOtherSteps = {
@@ -150,6 +163,7 @@ int main() {
     RUN_TEST(test_too_many_rotaries);
     RUN_TEST(test_terminal_past_last_module);
     RUN_TEST(test_chain_bit_used_twice);
+    RUN_TEST(test_claimed_chain_bits);
     RUN_TEST(test_hash_is_stable_and_covers_the_scanner_part);
     return UNITY_END();
 }

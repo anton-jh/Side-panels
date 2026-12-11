@@ -7,6 +7,7 @@
 #include "console.h"
 #include "hid_test_command.h"
 #include "inputs_command.h"
+#include "one_to_one_map.h"
 #include "raw_command.h"
 #include "scanner_task.h"
 #include "status_led.h"
@@ -25,8 +26,9 @@ RawCommand rawCommand{scanner};
 AnalogCommand analogCommand{scanner};
 InputsCommand inputsCommand{scanner, wiring_a::kScanner};
 UsbHid usbHid;
-// The only source of HID outputs until a mode maps the inputs.
 HidTestCommand hidTest{usbHid};
+static_assert(fitsOneToOne(wiring_a::kScanner));
+constexpr OneToOneMap oneToOne{wiring_a::kScanner};
 
 }  // namespace
 
@@ -42,7 +44,8 @@ void setup() {
 
 void loop() {
     console.poll();
-    usbHid.poll(hidTest.outputs(), Micros{esp_timer_get_time()});
+    const Outputs mapped = oneToOne.map(scanner.snapshot().state);
+    usbHid.poll(hidTest.select(mapped), Micros{esp_timer_get_time()});
     statusLed.update();
     delay(1);
 }

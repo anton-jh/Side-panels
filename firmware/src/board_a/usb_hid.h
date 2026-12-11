@@ -20,7 +20,11 @@ public:
     uint32_t sentCount() const { return sender_.sentCount(); }
     uint32_t refusedCount() const { return sender_.refusedCount(); }
 
+    // The outputs given to the last poll(): what is being reported.
+    const Outputs& outputs() const { return outputs_; }
+
 private:
     HidReportSender sender_;
+    Outputs outputs_;
     bool connected_ = false;  // mounted and not suspended, as of the last poll
 };
