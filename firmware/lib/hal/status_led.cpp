@@ -9,6 +9,13 @@ namespace {
 
 constexpr uint8_t kBrightness = 40;  // of 255; full brightness is glaring up close
 constexpr int64_t kSelfTestStepUs = 200'000;
+constexpr int64_t kAbsentBlinkUs = 500'000;    // amber, 500 ms on / 500 ms off
+constexpr int64_t kMismatchBlinkUs = 250'000;  // magenta, 250 ms on / 250 ms off
+
+// On for the first half of each 2 x halfPeriodUs.
+bool blinkOn(int64_t elapsedUs, int64_t halfPeriodUs) {
+    return (elapsedUs / halfPeriodUs) % 2 == 0;
+}
 
 }  // namespace
 
@@ -39,7 +46,15 @@ StatusLed::Colour StatusLed::colourNow(const LedStatus& status) const {
     if (elapsedUs < 3 * kSelfTestStepUs) {
         return Colour::Blue;
     }
-    return status.scannerStalled ? Colour::Red : Colour::Off;
+    if (status.scannerStalled) {
+        return Colour::Red;
+    }
+    switch (status.link) {
+        case LinkLed::Ok: return Colour::Green;
+        case LinkLed::PeerAbsent: return blinkOn(elapsedUs, kAbsentBlinkUs) ? Colour::Amber : Colour::Off;
+        case LinkLed::PeerMismatch: return blinkOn(elapsedUs, kMismatchBlinkUs) ? Colour::Magenta : Colour::Off;
+    }
+    return Colour::Off;
 }
 
 void StatusLed::write(Colour colour) {
@@ -51,6 +66,14 @@ void StatusLed::write(Colour colour) {
         case Colour::Red: r = kBrightness; break;
         case Colour::Green: g = kBrightness; break;
         case Colour::Blue: b = kBrightness; break;
+        case Colour::Amber:
+            r = kBrightness;
+            g = kBrightness * 2 / 5;
+            break;
+        case Colour::Magenta:
+            r = kBrightness;
+            b = kBrightness;
+            break;
     }
     rgbLedWrite(pins::kStatusLed, r, g, b);
 }

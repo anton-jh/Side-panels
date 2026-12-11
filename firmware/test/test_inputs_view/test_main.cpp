@@ -35,6 +35,7 @@ void test_prints_every_field() {
     s.analogMv[1] = 999;  // unused: not shown
     s.analogMv[2] = 7;
     s.diagnostics.invalidRotaryCodes = 2;
+    s.diagnostics.linkRxErrors = 9;  // the link's, not shown here
     StringOut out;
     printInputs(s, kWiring, out);
     TEST_ASSERT_EQUAL_STRING("ready            yes\n"
@@ -47,8 +48,7 @@ void test_prints_every_field() {
                              "rotary_invalid   2\n"
                              "encoder_skipped  0\n"
                              "analog_order     0\n"
-                             "scan_overruns    0\n"
-                             "link_rx_errors   0\n",
+                             "scan_overruns    0\n",
                              out.text.c_str());
 }
 
@@ -116,6 +116,19 @@ void test_encoder_wraps() {
     TEST_ASSERT_EQUAL_STRING("0 ms  encoder 1  32767 -> -32768\n", out.text.c_str());
 }
 
+void test_scanner_diagnostics_with_a_prefix() {
+    InputDiagnostics d;
+    d.encoderSkippedStates = 3;
+    d.linkRxErrors = 9;
+    StringOut out;
+    printScannerDiagnostics(d, "b_", 18, out);
+    TEST_ASSERT_EQUAL_STRING("b_rotary_invalid   0\n"
+                             "b_encoder_skipped  3\n"
+                             "b_analog_order     0\n"
+                             "b_scan_overruns    0\n",
+                             out.text.c_str());
+}
+
 }  // namespace
 
 void setUp() {}
@@ -130,5 +143,6 @@ int main() {
     RUN_TEST(test_pin_off);
     RUN_TEST(test_encoder_rotary_analog_ready_and_diagnostic_changes);
     RUN_TEST(test_encoder_wraps);
+    RUN_TEST(test_scanner_diagnostics_with_a_prefix);
     return UNITY_END();
 }

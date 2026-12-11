@@ -44,6 +44,16 @@ void test_works_after_hours_of_uptime() {
     TEST_ASSERT_FALSE(presence.present(100h + 50ms));
 }
 
+void test_last_frame_time() {
+    LinkPresence presence(50ms);
+    TEST_ASSERT_FALSE(presence.lastFrameAt().has_value());
+    presence.frameReceived(7ms);
+    presence.frameReceived(9ms);
+    TEST_ASSERT_EQUAL_INT64(9000, presence.lastFrameAt()->count());
+    TEST_ASSERT_FALSE(presence.present(1s));
+    TEST_ASSERT_EQUAL_INT64(9000, presence.lastFrameAt()->count());  // kept while absent
+}
+
 }  // namespace
 
 void setUp() {}
@@ -56,5 +66,6 @@ int main() {
     RUN_TEST(test_each_frame_extends_presence);
     RUN_TEST(test_returns_after_an_absence);
     RUN_TEST(test_works_after_hours_of_uptime);
+    RUN_TEST(test_last_frame_time);
     return UNITY_END();
 }

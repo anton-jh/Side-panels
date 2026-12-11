@@ -41,6 +41,10 @@ public:
     bool wiringMismatch(Micros now) const { return present(now) && last_->wiringHash != expected_.wiringHash; }
     bool buildMismatch(Micros now) const { return present(now) && last_->buildId != expected_.buildId; }
 
+    // The last valid STATE and when it arrived, even while unit B is absent: for the console only.
+    const std::optional<InputState>& last() const { return last_; }
+    std::optional<Micros> lastFrameAt() const { return presence_.lastFrameAt(); }
+
     const RemoteInputStats& stats() const { return stats_; }
 
 private:

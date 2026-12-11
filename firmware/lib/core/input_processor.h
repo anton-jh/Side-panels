@@ -35,8 +35,8 @@ public:
     // The averaged, calibrated ADC reading of one mux visit.
     void onAnalog(MuxChannel channel, uint16_t millivolts, Micros now);
 
-    // Writes the scanned fields. bootId, buildId and the scanOverruns and linkRxErrors totals
-    // come from elsewhere and are left as they are.
+    // Writes the scanned fields and leaves the rest as they are: the scan loop sets scanOverruns;
+    // unit B sets bootId, buildId and linkRxErrors on core 0 before sending (docs/link.md).
     void fill(InputState& state, Micros now) const;
 
 private:

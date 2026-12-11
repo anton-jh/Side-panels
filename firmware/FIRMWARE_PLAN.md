@@ -170,7 +170,9 @@ and their console views are in `lib/core` (`analog_stats`, `analog_view`); the `
 `lib/hal` (`analog_command`). Console argument parsers are in `lib/core` (`console_args`). The scanner
 is `lib/hal/scanner_task` (not `scanner`); one tick end to end is `lib/core/scan_loop.h`, its output
 `lib/core/scanner_snapshot.h`. The `inputs` view is `lib/core/inputs_view` and `lib/hal/inputs_command`. M4's 1:1 test mapping is
-`lib/core/one_to_one_map` (no `mapping/` or `modes/` yet; mode 0 replaces it in M6).
+`lib/core/one_to_one_map` (no `mapping/` or `modes/` yet; mode 0 replaces it in M6). The link's console views are in `lib/core`
+(`link_view`, `link_uart_stats.h`), its command in `lib/hal` (`link_command`); unit B's view of unit A is
+`lib/core/heartbeat_monitor`, unit A's heartbeat timing `lib/core/heartbeat_sender`.
 
 ```
 firmware/
@@ -190,6 +192,8 @@ firmware/
       link_frame.*          #   ✓ frame encoder and byte-by-byte receiver
       link_messages.*       #   ✓ STATE and HEARTBEAT payloads
       state_sender.*        #   ✓ when B sends (changed / 2 ms / 10 ms)
+      heartbeat_sender.*    #   ✓ when A sends its heartbeat (20 ms)
+      heartbeat_monitor.*   #   ✓ B's view of A: present, build mismatch
       link_presence.h       #   ✓ present = valid frame within the timeout
       remote_input.*        #   ✓ A's view of B: neutral when absent, session counter
       wiring_types.h        #   ✓ Terminal, EncoderDef, RotaryDef, ScannerWiring, checks, hash (Toggle3Def … with the mapping part)
@@ -200,8 +204,9 @@ firmware/
       shift_chain.*         #   ✓ 8 × (N + 2)-bit chain read (bit-bang first, SPI later)
       mux_adc.*             #   ✓ address lines, ADC oneshot + calibration
       scanner_task.*        #   ✓ the timed scan task (core 1); one tick is lib/core/scan_loop.h
-      link_uart.*           #   UART1 + framing + statistics
-      status_led.*
+      link_uart.*           #   ✓ UART1 + framing + statistics
+      link_command.*        #   ✓ console `link`
+      status_led.*          #   ✓
   src/
     board_a/
       main.cpp
@@ -727,8 +732,11 @@ only uses the scanner part of its own file.
 
 ## 6. Link protocol (shared)
 
-**✓ Done (hardware-free part): `lib/core` link files, `docs/link.md`.** The UART driver and
-wiring it into `main.cpp` stay in M5. Changes from below: the HEARTBEAT payload is just
+**✓ Done: `lib/core` link files, `lib/hal/link_uart.*`, both `main.cpp`, `docs/link.md`.** Not yet
+checked on the bench (M5). Changes from below: the UART is the ESP-IDF driver, not `HardwareSerial`: no
+transmit buffer, one frame at a time into the hardware FIFO, a frame that comes while the previous one is
+still going out is dropped whole and counted; line errors come from the driver's events. Unit B stamps
+`bootId` (`esp_random()`), `buildId` and `linkRxErrors` into its state on core 0 before sending. the HEARTBEAT payload is just
 `buildId` for now (master mode, zero state and LED commands come with M6). B counts A as absent
 after 100 ms without a heartbeat. `RemoteInput::session()` counts up on every appearance,
 return or reboot of B, and the mapping re-baselines when it changes; "`remote.present = false`"
@@ -1146,6 +1154,9 @@ Important gotchas:
 
 ## 8. Board B
 
+**✓ Done: `src/board_b/main.cpp`, `docs/link.md`.** Changes from below: nothing is sent before the scanner's
+first snapshot or while it is stalled; the LED shows the link (§10).
+
 `main.cpp` is roughly 30 lines:
 
 ```cpp
@@ -1169,7 +1180,7 @@ B never waits for A and works the same whether or not A is listening.
 | Chain shorter than `kNumModules` (module missing, or the DS jumper on the wrong module) | The missing bytes read as "nothing pressed" (§1.3). Not detected automatically; the `raw` view shows it. |
 | USB not connected on A | Everything runs; HID sending is skipped. |
 | Scanner overrun (a tick took > T) | Count it and restart the schedule from now, without catching up (§4.2); shows up in the console. Frequent overruns are a sign to move to SPI or drop to 5 kHz. |
-| Scanner stalls (watchdog) | ✓ No new snapshot for 50 ms: the unit's inputs count as neutral (A's outputs go neutral), steady red LED, `stats` counts it. In M5, B sends no STATE frames while stalled, so A sees B as absent. |
+| Scanner stalls (watchdog) | ✓ No new snapshot for 50 ms: the unit's inputs count as neutral (A's outputs go neutral), steady red LED, `stats` counts it. ✓ B sends no STATE frames while stalled, so A sees B as absent. |
 | Wiring hash mismatch | Warn, keep working. |
 
 ---
@@ -1181,7 +1192,7 @@ B never waits for A and works the same whether or not A is listening.
   * `inputs`: debounced named inputs, encoder counts, selector positions (✓ debounced pins, encoders, rotaries, analog, diagnostics, `inputs watch`; names come with the mapping, selectors with M6)
   * `rotary`: every decoded rotary code (phase 1 + phase 2) with a timestamp while turning, to measure chatter and tune `kRotaryStableTime`
   * `analog`: per-channel mV, noise (min/max/stddev over 1 s), with the settle time adjustable live (✓, `docs/console.md`)
-  * `link`: frames/s, CRC errors, COBS errors, last-seen, B's bootId/wiringHash
+  * `link`: frames/s, CRC errors, COBS errors, last-seen, B's bootId/wiringHash (✓ plus line errors, B's diagnostics on A, A's build on B, `link watch`; `inputs b` on A shows B's state; `docs/console.md`)
   * `stats`: scan rate, overruns, invalid rotary codes (✓ scan rate, overruns, longest tick, snapshot age; invalid rotary codes are in `inputs`)
   * `hid` (A): USB HID status and the reported outputs; manual outputs set by hand (✓, `docs/console.md`)
   * `ident`: prints the name of any input that changes, so you can find which wire is which
@@ -1198,8 +1209,8 @@ B never waits for A and works the same whether or not A is listening.
 * **Status LED** (WS2812 on GPIO21), `docs/status_led.md`:
   * Both: red, green, blue (200 ms each) at boot = firmware booted (self-test). ✓ M0
   * Both: steady red = scanner stalled, inputs neutral. ✓ M4
-  * A: colour = master mode; slow blink = B absent; red flash = errors; white = zeroed, white blink = isolated binding mode.
-  * B: green = link OK; amber blink = no heartbeat from A.
+  * ✓ Both: amber blink = the other unit is absent; magenta blink = the other unit runs another build (A: or B has other wiring); steady green = link OK. M5
+  * A: colour = master mode (replaces A's green); red flash = errors; white = zeroed, white blink = isolated binding mode.
 
 ---
 
@@ -1231,7 +1242,7 @@ B never waits for A and works the same whether or not A is listening.
 | M2 ✓ | Mux + ADC | `analog` shows all channels; settle time and noise measured, defaults chosen. ✓ Driver and `analog` done (§4.3, `docs/analog.md`). Checked on unit A: a 10 k pot follows on two channels, a grounded channel reads ≤ 1 mV, no settle wait needed, a visit takes about 230 µs (M3 must rework the ADC part of the schedule). Filter tuning moved to M3. |
 | M3 ✓ | Scanner schedule + all decoders (debounce, encoders, rotary, filters) | unit tests green; `inputs` correct on the bench at full scan rate. ✓ Debounce, encoder and rotary decoders, the analog filter, the scan schedule, the input processor and the scanner part of the wiring tables done and tested (§4.2, §5.1–5.3, §5.5, §5.7). ✓ Core-1 task, snapshot handover and `inputs`/`inputs watch` done (§4.2, `docs/scanner.md`). ✓ Bench check on unit A: 5000 ticks/s, 0 overruns, 0 tail errors at 2 MHz (M11 included), 0 ADC errors, USB still mounted; the bench encoder gives 4 steps per click and counts ±1 per click; the rotary steps through all 12 positions both ways (`rotary_invalid` about 180 after many turns: transition garbage, as expected); buttons good. The longest tick since boot is about 247 µs, set once in the first seconds; after that the longest tick per second was 160–167 µs. Profiling showed the chain read at 88 µs (its waits started after each slow GPIO access) and the slowest ticks where a visit and a publish coincided. ✓ Fixed with a fixed edge timeline (chain read 62 µs) and publishing on the first tick of a slot: longest tick per second 136–143 µs, 0 overruns, 0 tail errors. ✓ Unit B (6 modules, nothing wired): 5000 ticks/s, longest tick per second 95 µs (about 195 µs once at start-up), 0 overruns, 0 tail errors, 0 ADC errors. ✓ Filter tuned from recordings replayed on the PC: β 0.005 → 0.05, slow-sweep lag 32 → 14 ms (median), still at rest, feels good by hand in `inputs watch` (`docs/analog_filter.md`). Selectors moved to M6. |
 | M4 ✓ | USB HID on A with a simple hand-written 1:1 test mode, local inputs only | all inputs visible in a joystick tester. ✓ Descriptor, reports, sender, USB glue and the `hid` console command done and tested (§7.6), and checked on a loose S3-Zero. ✓ 1:1 test mapping done and tested (`lib/core/one_to_one_map.*`, `docs/one_to_one.md`): a standalone mapping of unit A's local inputs, not a master mode and not through the mapping engine (that's M6; mode 0 replaces it). Chain terminals → JA buttons by terminal, analog → JA axes, rotary positions → JB buttons, encoder counts → JB axes (stateless, 1024 per click); `hid manual on\|off` switches to the console's outputs. ✓ Scanner stall handling (§4.2, §9). ✓ Bench check on unit A: every input shows in a joystick tester (terminals on JA buttons, encoder on JB X, rotary on JB 1–12, pot on JA X; state back after re-plug); `stats`: 5000 ticks/s, 0 overruns, not stalled; `hid_refused` 0. With the mapping running on core 0, the longest tick per second is 146–160 µs with the console idle and up to about 190 µs while the console prints (M3: 136–143 µs), still 0 overruns. |
-| M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`); UART driver and wiring into `main.cpp` remain. |
+| M5 | Link | B's inputs appear on A; unplug/replug/reset of B behave as in §9; error counters ≈ 0 at the chosen baud. ✓ Hardware-free part done and tested (`docs/link.md`). ✓ UART driver (1 Mbaud), both units wired up, `link`/`link watch` and `inputs b`, LED patterns; the 1:1 test mapping now puts unit A on JA and unit B on JB (`docs/one_to_one.md`). Bench check open. |
 | M6 | Mapping API, pulse engine, master-mode, filter and zero switches, selectors, encoder velocity | first real game profile works end-to-end |
 | M7 | Polish | calibration in NVS, LED codes, more profiles, optional SPI/DMA chain read |
 
@@ -1295,6 +1306,10 @@ B never waits for A and works the same whether or not A is listening.
   plugged in.** Programming B with only B on USB (powering A over the Cat5) is fine. If you
   ever want both on USB at once for debugging, use a "data-only" patch cable with just the
   two +5V wires (pins 4 and 7) cut; the GND wires can stay.
+* **Link:** UART1 at 1 Mbaud through the ESP-IDF driver (§6). LED on both units: amber blink = other
+  unit absent, magenta blink = mismatch, green = link OK (§10).
+* **1:1 test mapping (M4/M5):** one unit per joystick, same layout: terminals, then 12 buttons per
+  rotary, then 4 stepping buttons per encoder; analog channels on the axes.
 * **Current hardware:** A has 3 rotaries, the two mode toggles and 1 encoder. B has 1 rotary and a
   few encoders. Counts will change, so everything comes from the wiring tables, with
   compile-time checks against the board's limits (4 rotaries, 32 encoders, 8 bits per module,

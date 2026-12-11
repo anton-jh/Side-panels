@@ -32,7 +32,8 @@ Debug console on USB, on both units: `pio device monitor`.
 | `stats` | uptime, the console's error counters and the scanner's counters (below) |
 | `raw` | raw levels of the shift-register chain; `raw watch` prints every change (below) |
 | `analog` | the 4051 channels in mV; `analog watch` prints noise per channel (below) |
-| `inputs` | the debounced inputs, encoder counts, rotary positions, filtered analog; `inputs watch` prints every change (below) |
+| `inputs` | the debounced inputs, encoder counts, rotary positions, filtered analog; `inputs watch` prints every change; on unit A, `inputs b` shows unit B (below) |
+| `link` | the link's counters and the other unit; `link watch` prints changes (below) |
 | `hid` | unit A only: USB HID status and the reported outputs; sets manual outputs (below) |
 
 ## `raw`
@@ -100,7 +101,6 @@ The unit's `InputState` from the scanner's snapshot: what unit B sends to unit A
 | `encoder_skipped` | encoder samples where both contacts changed at once (a state was missed) |
 | `analog_order` | analog samples refused for an out-of-order time; should stay 0 |
 | `scan_overruns` | scanner ticks a whole period late or more |
-| `link_rx_errors` | not used yet (M5) |
 
 `inputs watch` lines, each starting with the time in ms:
 
@@ -114,6 +114,47 @@ The unit's `InputState` from the scanner's snapshot: what unit B sends to unit A
 | `rotary_invalid  0 -> 1` | a diagnostic counter went up |
 
 To find an encoder's steps per detent, use `raw watch` on its two pins: count the lines for one click (`docs/encoders.md`).
+
+On unit A, `inputs b` and `inputs b watch` show unit B's last state received over the link the same way, labelled with unit A's copy of unit B's wiring table (`docs/link.md`). A `b_present yes|no` line comes first; before the first state there is just `none`. The watch also prints `b_present yes` / `no` when unit B comes or goes. Unit B's state stays visible while it is absent; only the mapping treats it as neutral.
+
+## `link`
+
+The link's counters on this unit, then the other unit as this unit sees it (`docs/link.md`). Totals since boot.
+
+| Command | Does |
+|---|---|
+| `link` | the labels below |
+| `link watch` | the same, then one timestamped line per change until Enter: an error counter that went up (`12345 ms  rx_crc  3 -> 5`), `b_present yes`/`no`, `b_mismatch yes`/`no`, `b_session  1 -> 2`, `b_invalid`, `b_lost` (on unit B: `a_…`). Totals and rates are left out. |
+
+| Label | Unit | Shows |
+|---|---|---|
+| `baud` | both | 1000000 |
+| `link_setup` | both | failed driver calls at boot; should always be 0 |
+| `rx_bytes` | both | bytes received |
+| `rx_frames` | both | valid frames received |
+| `rx_frames_s` | both | valid frames in the last whole second: on unit A about 100 while unit B's inputs are still, up to 500 while they change; on unit B 50 |
+| `rx_cobs`, `rx_crc`, `rx_short`, `rx_long`, `rx_type` | both | dropped frames: bad COBS, bad CRC, too short, too long, unknown type |
+| `uart_frame` | both | bytes without a stop bit: wrong baud rate or a bad signal |
+| `uart_overflow` | both | the hardware FIFO or the receive ring overflowed: bytes were lost |
+| `uart_break` | both | the line was held low for longer than a byte |
+| `tx_frames` | both | frames sent |
+| `tx_dropped` | both | frames refused because the previous one was still being sent; should stay 0 |
+| `b_present` | A | a valid STATE frame within 50 ms |
+| `b_age_ms` | A | age of the last valid STATE frame; −1 before the first |
+| `b_session` | A | times unit B's state became usable: first appearance, return, reboot |
+| `b_boot_id` | A | unit B's boot id; changes when unit B reboots |
+| `b_wiring`, `b_build` | A | unit B's wiring hash and build id; while present, `ok` or `MISMATCH` against unit A's copy of `wiring_b.h` and unit A's build |
+| `b_invalid` | A | valid frames that weren't a valid STATE |
+| `b_lost` | A | frames lost, from gaps in seq while unit B stayed present |
+| `b_rotary_invalid`, `b_encoder_skipped`, `b_analog_order`, `b_scan_overruns` | A | unit B's scanner diagnostics, from its last state (as in its `inputs`) |
+| `b_link_rx_errors` | A | unit B's receiving errors: its `rx_*` and `uart_*` errors plus `a_invalid`, wrapping at 65536 |
+| `a_present` | B | a valid heartbeat within 100 ms |
+| `a_age_ms` | B | age of the last valid heartbeat; −1 before the first |
+| `a_build` | B | unit A's build id; while present, `ok` or `MISMATCH` against this unit's build |
+| `a_invalid` | B | valid frames that weren't a valid HEARTBEAT |
+| `states_unencodable` | B | states the sender couldn't encode (never sent); should always be 0 |
+
+Every boot, reset or plug-in of either unit normally adds a few `rx_*` or `uart_*` errors (the other unit's boot log, half-sent frames). Only errors that keep going up while both units run are a problem.
 
 ## `hid` (unit A)
 
@@ -191,4 +232,5 @@ The HID outputs come from the 1:1 test mapping of unit A's inputs (`docs/one_to_
 - `lib/hal/raw_command.*`: the `raw` command (`docs/shift_chain.md`).
 - `lib/hal/analog_command.*`: the `analog` command (`docs/analog.md`).
 - `lib/core/inputs_view.*`, `lib/hal/inputs_command.*`: the `inputs` command and the scanner's `stats` lines.
+- `lib/core/link_view.*`, `lib/hal/link_command.*`: the `link` command (`docs/link.md`).
 - `src/board_a/hid_test_command.*`: the `hid` command.

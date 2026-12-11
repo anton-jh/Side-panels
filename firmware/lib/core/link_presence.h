@@ -17,6 +17,9 @@ public:
 
     bool present(Micros now) const { return lastFrame_ && now - *lastFrame_ < timeout_; }
 
+    // When the last valid frame arrived; nothing before the first one.
+    std::optional<Micros> lastFrameAt() const { return lastFrame_; }
+
 private:
     Micros timeout_;
     std::optional<Micros> lastFrame_;

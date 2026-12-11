@@ -170,6 +170,18 @@ void test_works_after_hours_of_uptime() {
     TEST_ASSERT_EQUAL_UINT32(1, link.remote.session());
 }
 
+void test_last_state_stays_visible_while_absent() {
+    LinkFromB link;
+    TEST_ASSERT_FALSE(link.remote.last().has_value());
+    TEST_ASSERT_FALSE(link.remote.lastFrameAt().has_value());
+    link.send(stateOfB(0xB007, false), 0us);
+    link.send(stateOfB(), 10ms);
+    TEST_ASSERT_FALSE(link.remote.current(1s).has_value());
+    TEST_ASSERT_TRUE(link.remote.last().has_value());
+    TEST_ASSERT_TRUE(*link.remote.last() == stateOfB());
+    TEST_ASSERT_EQUAL_INT64(10000, link.remote.lastFrameAt()->count());
+}
+
 }  // namespace
 
 void setUp() {}
@@ -190,5 +202,6 @@ int main() {
     RUN_TEST(test_mismatch_warnings_still_use_the_data);
     RUN_TEST(test_mismatch_warnings_end_when_unit_b_is_gone);
     RUN_TEST(test_works_after_hours_of_uptime);
+    RUN_TEST(test_last_state_stays_visible_while_absent);
     return UNITY_END();
 }

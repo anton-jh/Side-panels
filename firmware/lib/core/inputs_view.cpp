@@ -46,35 +46,34 @@ struct Diagnostic {
     uint16_t InputDiagnostics::*field;
 };
 
-constexpr std::array<Diagnostic, 5> kDiagnostics{{
+constexpr std::array<Diagnostic, 4> kScannerDiagnostics{{
     {"rotary_invalid", &InputDiagnostics::invalidRotaryCodes},
     {"encoder_skipped", &InputDiagnostics::encoderSkippedStates},
     {"analog_order", &InputDiagnostics::analogOutOfOrder},
     {"scan_overruns", &InputDiagnostics::scanOverruns},
-    {"link_rx_errors", &InputDiagnostics::linkRxErrors},
 }};
+
+constexpr int kLabelWidth = 16;
 
 }  // namespace
 
 void printInputs(const InputState& state, const ScannerWiring& wiring, TextOut& out) {
-    out.printf("%-16s %s\n", "ready", state.ready ? "yes" : "no");
+    out.printf("%-*s %s\n", kLabelWidth, "ready", state.ready ? "yes" : "no");
     for (std::size_t m = 0; m < state.numModules && m < kMaxModules; ++m) {
-        out.printf("%-16s %s\n", label("M", m + 1, "").data(), activePins(state.board[m]).data());
+        out.printf("%-*s %s\n", kLabelWidth, label("M", m + 1, "").data(), activePins(state.board[m]).data());
     }
     for (std::size_t i = 0; i < state.numEncoders && i < kMaxEncoders; ++i) {
-        out.printf("%-16s %d\n", label("encoder", i + 1).data(), state.encoderCount[i]);
+        out.printf("%-*s %d\n", kLabelWidth, label("encoder", i + 1).data(), state.encoderCount[i]);
     }
     for (std::size_t i = 0; i < wiring.rotaries.size() && i < kNumRotaries; ++i) {
-        out.printf("%-16s %s\n", label("rotary", i + 1).data(), rotaryText(state.rotaryPos[i]).data());
+        out.printf("%-*s %s\n", kLabelWidth, label("rotary", i + 1).data(), rotaryText(state.rotaryPos[i]).data());
     }
     for (std::size_t ch = 0; ch < kNumAnalog; ++ch) {
         if (wiring.analog[ch] == AnalogUse::Used) {
-            out.printf("%-16s %u mV\n", label("ch", ch).data(), state.analogMv[ch]);
+            out.printf("%-*s %u mV\n", kLabelWidth, label("ch", ch).data(), state.analogMv[ch]);
         }
     }
-    for (const Diagnostic& d : kDiagnostics) {
-        out.printf("%-16s %u\n", d.name, state.diagnostics.*d.field);
-    }
+    printScannerDiagnostics(state.diagnostics, "", kLabelWidth, out);
 }
 
 void printInputChanges(const InputState& before, const InputState& after, const ScannerWiring& wiring,
@@ -113,10 +112,18 @@ void printInputChanges(const InputState& before, const InputState& after, const 
                        after.analogMv[ch]);
         }
     }
-    for (const Diagnostic& d : kDiagnostics) {
+    for (const Diagnostic& d : kScannerDiagnostics) {
         if (before.diagnostics.*d.field != after.diagnostics.*d.field) {
             out.printf("%" PRIu32 " ms  %s  %u -> %u\n", timeMs, d.name, before.diagnostics.*d.field,
                        after.diagnostics.*d.field);
         }
+    }
+}
+
+void printScannerDiagnostics(const InputDiagnostics& diagnostics, const char* prefix, int labelWidth, TextOut& out) {
+    for (const Diagnostic& d : kScannerDiagnostics) {
+        Text name{};
+        std::snprintf(name.data(), name.size(), "%s%s", prefix, d.name);
+        out.printf("%-*s %u\n", labelWidth, name.data(), diagnostics.*d.field);
     }
 }

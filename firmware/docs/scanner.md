@@ -64,7 +64,7 @@ Analog readings of `Unused` channels are dropped and read 0; `Used` channels go 
 | `analogMv` | the filters; 0 before the first sample and for unused channels |
 | `diagnostics.invalidRotaryCodes`, `encoderSkippedStates`, `analogOutOfOrder` | totals over all decoders and filters, wrapping at 16 bits |
 
-`bootId`, `buildId`, `diagnostics.scanOverruns` (from `ScanSchedule::overruns()`) and `diagnostics.linkRxErrors` are set by the caller and left as they are.
+`diagnostics.scanOverruns` is set by the scan loop (from `ScanSchedule::overruns()`). `bootId`, `buildId` and `diagnostics.linkRxErrors` are left as they are: unit B sets them on core 0 before sending its state (`docs/link.md`), and they stay 0 in the snapshot.
 
 A table that fails `wiringIsValid()` doesn't compile in a wiring file. The processor still clamps the counts to the board limits, so such a table can never index past its arrays.
 
@@ -114,6 +114,7 @@ Everything the scanner task runs is placed in IRAM by a build hook (`docs/build.
 - Without HID sending, the scanner runs at about 122 µs from either place.
 - Known issue: the ESP-IDF ADC driver (`adc_oneshot_read`, `adc_cali_raw_to_voltage`) ships precompiled and runs from flash, so the conversion phase and the end of a visit still slow down while core 0 is busy (conversion 47 → up to about 80 µs).
 - Known issue: in an instrumented IRAM build, the chain read took about 5 µs longer than from flash (66 vs 61 µs), with spikes to about 85 µs while HID was sending. Not explained yet.
+- Core 0 also takes the link's UART interrupts (`docs/link.md`): up to about 1000 per second on unit A, about 50 on unit B. The ESP-IDF handler runs from flash. Its effect on the tick is not measured yet.
 
 ## Stall
 
