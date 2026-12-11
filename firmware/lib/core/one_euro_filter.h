@@ -8,7 +8,7 @@
 // The units follow the input: for millivolts, beta is in Hz per (mV/s).
 struct OneEuroConfig {
     float minCutoffHz = 1.0f;         // smoothing at rest: lower = less jitter, more lag
-    float beta = 0.005f;              // how fast the cutoff rises with speed: higher = less lag
+    float beta = 0.05f;               // how fast the cutoff rises with speed: higher = less lag (tuned M3)
     float derivativeCutoffHz = 1.0f;  // smoothing of the speed estimate
 };
 

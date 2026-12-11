@@ -9,7 +9,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr Micros kVisit = 2400us;  // one mux visit per channel (~417 Hz, FIRMWARE_PLAN.md §4.2)
+constexpr Micros kVisit = 6400us;  // one mux visit per channel (~156 Hz, docs/scanner.md)
 
 // Drives one filter visit by visit.
 struct Channel {
@@ -83,8 +83,19 @@ void test_jitter_within_hysteresis_never_changes_the_value() {
     Channel channel;
     channel.hold(1500, 1s);
     Jitter jitter;
-    for (int i = 0; i < 2000; ++i) {  // ~5 s of +-2 mV
+    for (int i = 0; i < 2000; ++i) {  // ~13 s of +-2 mV
         channel.visit(static_cast<uint16_t>(1500 + jitter.next(2)));
+        TEST_ASSERT_EQUAL_UINT16(1500, channel.value());
+    }
+}
+
+// ±3 mV: the visit-to-visit noise of a pot at rest on unit A (docs/analog_filter.md).
+void test_measured_rest_noise_never_changes_the_value() {
+    Channel channel;
+    channel.hold(1500, 1s);
+    Jitter jitter;
+    for (int i = 0; i < 1560; ++i) {  // 10 s
+        channel.visit(static_cast<uint16_t>(1500 + jitter.next(3)));
         TEST_ASSERT_EQUAL_UINT16(1500, channel.value());
     }
 }
@@ -100,7 +111,7 @@ void test_move_beyond_hysteresis_changes_the_value() {
 void test_slow_drift_ends_within_hysteresis_of_the_input() {
     Channel channel;
     channel.hold(1500, 1s);
-    for (int i = 0; i <= 4000; ++i) {  // +100 mV over ~10 s
+    for (int i = 0; i <= 4000; ++i) {  // +100 mV over ~26 s
         channel.visit(static_cast<uint16_t>(1500 + i / 40));
     }
     channel.hold(1600, 2s);
@@ -185,6 +196,7 @@ int main() {
     RUN_TEST(test_single_spike_is_removed);
     RUN_TEST(test_step_comes_through_after_the_median_delay);
     RUN_TEST(test_jitter_within_hysteresis_never_changes_the_value);
+    RUN_TEST(test_measured_rest_noise_never_changes_the_value);
     RUN_TEST(test_move_beyond_hysteresis_changes_the_value);
     RUN_TEST(test_slow_drift_ends_within_hysteresis_of_the_input);
     RUN_TEST(test_full_range_both_ways);

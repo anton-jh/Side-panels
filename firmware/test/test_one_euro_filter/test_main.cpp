@@ -9,7 +9,8 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr Micros kVisit = 2400us;  // one mux visit per channel (~417 Hz, FIRMWARE_PLAN.md §4.2)
+constexpr Micros kVisit = 6400us;  // one mux visit per channel (~156 Hz, docs/scanner.md)
+constexpr int kVisitsPerSecond = 156;
 
 // Deterministic noise in [-amplitude, +amplitude].
 class Noise {
@@ -48,21 +49,23 @@ void test_constant_input_stays_exactly_constant() {
     }
 }
 
+// ±3 mV: the visit-to-visit noise of a pot at rest on unit A (3–7 mV peak to peak per second,
+// docs/analog_filter.md).
 void test_noise_at_rest_is_damped() {
     OneEuroFilter filter;
     Noise noise;
     Micros t = 0us;
-    for (int i = 0; i < 1000; ++i, t += kVisit) {  // settle for 2.4 s
-        feed(filter, 1500.0f + noise.next(5.0f), t);
+    for (int i = 0; i < 3 * kVisitsPerSecond; ++i, t += kVisit) {  // settle for 3 s
+        feed(filter, 1500.0f + noise.next(3.0f), t);
     }
     float low = 1e9f;
     float high = -1e9f;
-    for (int i = 0; i < 1000; ++i, t += kVisit) {
-        feed(filter, 1500.0f + noise.next(5.0f), t);
+    for (int i = 0; i < 10 * kVisitsPerSecond; ++i, t += kVisit) {
+        feed(filter, 1500.0f + noise.next(3.0f), t);
         low = std::min(low, *filter.value());
         high = std::max(high, *filter.value());
     }
-    TEST_ASSERT_LESS_THAN_FLOAT(2.0f, high - low);  // input spans 10 mV
+    TEST_ASSERT_LESS_THAN_FLOAT(3.6f, high - low);  // input spans 6 mV
     TEST_ASSERT_FLOAT_WITHIN(1.0f, 1500.0f, (high + low) / 2.0f);
 }
 
@@ -72,13 +75,13 @@ void test_fast_movement_follows_with_little_lag() {
     feed(filter, 0.0f, t);
     // 0 -> 3000 mV in 300 ms: a quick full sweep of a pot.
     float sample = 0.0f;
-    for (int i = 1; i <= 125; ++i) {
+    for (int i = 1; i <= 47; ++i) {  // 47 visits of 6.4 ms
         t += kVisit;
-        sample = static_cast<float>(i) * 24.0f;
+        sample = static_cast<float>(i) * 3000.0f / 47.0f;
         feed(filter, sample, t);
     }
     TEST_ASSERT_LESS_THAN_FLOAT(60.0f, sample - *filter.value());
-    for (int i = 0; i < 417; ++i) {  // then held for 1 s
+    for (int i = 0; i < kVisitsPerSecond; ++i) {  // then held for 1 s
         t += kVisit;
         feed(filter, 3000.0f, t);
     }
@@ -93,11 +96,11 @@ void test_slow_movement_is_smoothed_more_than_fast() {
     feed(fast, 0.0f, t);
     for (int i = 1; i <= 100; ++i) {
         t += kVisit;
-        feed(slow, static_cast<float>(i) * 0.5f, t);   // ~200 mV/s
-        feed(fast, static_cast<float>(i) * 50.0f, t);  // ~20000 mV/s
+        feed(slow, static_cast<float>(i) * 1.28f, t);   // 200 mV/s
+        feed(fast, static_cast<float>(i) * 128.0f, t);  // 20000 mV/s
     }
-    const float slowLagRatio = (50.0f - *slow.value()) / 50.0f;
-    const float fastLagRatio = (5000.0f - *fast.value()) / 5000.0f;
+    const float slowLagRatio = (128.0f - *slow.value()) / 128.0f;
+    const float fastLagRatio = (12800.0f - *fast.value()) / 12800.0f;
     TEST_ASSERT_GREATER_THAN_FLOAT(fastLagRatio * 5.0f, slowLagRatio);
 }
 
@@ -114,10 +117,10 @@ float stepResponse(Micros period, Micros at) {
 }
 
 void test_result_does_not_depend_on_the_sample_rate() {
-    // 2.4 ms vs 4.8 ms between visits. The filter is a discrete approximation, so allow 3% of
+    // 6.4 ms vs 12.8 ms between visits. The filter is a discrete approximation, so allow 3% of
     // the step.
-    for (const Micros at : {Micros{24ms}, Micros{96ms}, Micros{480ms}}) {
-        TEST_ASSERT_FLOAT_WITHIN(30.0f, stepResponse(2400us, at), stepResponse(4800us, at));
+    for (const Micros at : {Micros{64ms}, Micros{256ms}, Micros{1280ms}}) {
+        TEST_ASSERT_FLOAT_WITHIN(30.0f, stepResponse(6400us, at), stepResponse(12800us, at));
     }
 }
 
