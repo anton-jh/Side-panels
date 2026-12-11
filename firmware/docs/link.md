@@ -20,7 +20,7 @@ COBS( type | seq | payload | CRC-16 ) 0x00
 - **COBS** (Consistent Overhead Byte Stuffing) removes every `0x00` from the frame, so `0x00` only ever marks the end of a frame. After any garbage (the other unit's boot log, a cable pulled mid-frame) the receiver starts over at the next `0x00`.
 - The receiver takes one byte at a time. Anything that isn't a valid frame is dropped and counted: COBS error, CRC error, too short, too long (no delimiter within the largest frame size), unknown type. An empty frame (two `0x00` in a row) is ignored.
 - Garbage with no `0x00` before the next frame costs that one frame (one counted error), never more.
-- Every boot, reset or plug-in of either unit normally adds a few errors: the other unit's ROM boot log (115200 baud, read at 1 Mbaud) and half-sent frames. Only errors that keep rising while both units run are a problem.
+- Every boot, reset or plug-in of either unit adds errors on the other unit. Its ROM boot log (115200 baud) has low bits nine times longer than a bit at 1 Mbaud, so the receiver mostly sees breaks: about 350 `uart_break` per boot, measured both ways. A half-sent frame adds an `rx_*` error. Only errors that keep rising while both units run are a problem.
 
 ## STATE payload (unit B → unit A)
 

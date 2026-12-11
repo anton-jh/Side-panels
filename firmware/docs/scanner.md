@@ -114,7 +114,7 @@ Everything the scanner task runs is placed in IRAM by a build hook (`docs/build.
 - Without HID sending, the scanner runs at about 122 µs from either place.
 - Known issue: the ESP-IDF ADC driver (`adc_oneshot_read`, `adc_cali_raw_to_voltage`) ships precompiled and runs from flash, so the conversion phase and the end of a visit still slow down while core 0 is busy (conversion 47 → up to about 80 µs).
 - Known issue: in an instrumented IRAM build, the chain read took about 5 µs longer than from flash (66 vs 61 µs), with spikes to about 85 µs while HID was sending. Not explained yet.
-- Core 0 also takes the link's UART interrupts (`docs/link.md`): up to about 1000 per second on unit A, about 50 on unit B. The ESP-IDF handler runs from flash. Its effect on the tick is not measured yet.
+- Core 0 also takes the link's UART interrupts (`docs/link.md`): up to about 1000 per second on unit A, about 50 on unit B. The ESP-IDF handler runs from flash. Measured with unit B sending about 100 frames per second (`stats` sampled 3 s apart, console idle): unit A's longest tick per second 133–152 µs (132–143 µs without the link), unit B's 95–96 µs (unchanged). Not measured at the 500 frames per second that constantly changing inputs would give.
 
 ## Stall
 

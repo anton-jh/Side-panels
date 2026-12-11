@@ -154,7 +154,7 @@ The link's counters on this unit, then the other unit as this unit sees it (`doc
 | `a_invalid` | B | valid frames that weren't a valid HEARTBEAT |
 | `states_unencodable` | B | states the sender couldn't encode (never sent); should always be 0 |
 
-Every boot, reset or plug-in of either unit normally adds a few `rx_*` or `uart_*` errors (the other unit's boot log, half-sent frames). Only errors that keep going up while both units run are a problem.
+Every boot, reset or plug-in of the other unit adds errors here: its boot log arrives mostly as `uart_break` (about 350 per boot), a half-sent frame as an `rx_*` error. Only errors that keep going up while both units run are a problem.
 
 ## `hid` (unit A)
 
