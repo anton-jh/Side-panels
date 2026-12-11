@@ -15,6 +15,9 @@ namespace {
 constexpr uint32_t kPlLowNs = 1000;
 constexpr uint32_t kSettleNs = 1000;
 constexpr uint32_t kHalfPeriodNs = 250;
+// The shortest gap between two edges when a read runs late (an interrupt, a slow register access):
+// the timeline then restarts from the late edge instead of catching up with short pulses.
+constexpr uint32_t kMinGapNs = 100;
 
 uint32_t nsToCycles(uint32_t ns) {
     return (ns * esp_rom_get_cpu_ticks_per_us() + 999) / 1000;
@@ -31,11 +34,33 @@ void setLevel(gpio_num_t pin, bool high) {
     }
 }
 
-void waitCycles(uint32_t cycles) {
-    const uint32_t start = esp_cpu_get_cycle_count();
-    while (esp_cpu_get_cycle_count() - start < cycles) {
-    }
+bool before(uint32_t a, uint32_t b) {
+    return static_cast<int32_t>(a - b) < 0;
 }
+
+// Edges at fixed times from the start of a read, so the GPIO register accesses (about 0.1 µs each)
+// happen inside the waits instead of adding to them.
+class EdgeTimeline {
+public:
+    explicit EdgeTimeline(uint32_t minGapCycles)
+        : minGapCycles_(minGapCycles), next_(esp_cpu_get_cycle_count()) {}
+
+    // Call right after an edge: waits until the next edge is due, `cycles` after the previous one
+    // on the timeline, but at least the minimum gap after now.
+    void waitNext(uint32_t cycles) {
+        const uint32_t earliest = esp_cpu_get_cycle_count() + minGapCycles_;
+        next_ += cycles;
+        if (before(next_, earliest)) {
+            next_ = earliest;
+        }
+        while (before(esp_cpu_get_cycle_count(), next_)) {
+        }
+    }
+
+private:
+    uint32_t minGapCycles_;
+    uint32_t next_;
+};
 
 bool getLevel(gpio_num_t pin) {
     return ((GPIO.in >> pin) & 1u) != 0;
@@ -63,6 +88,7 @@ void ShiftChain::begin() {
     plLowCycles_ = nsToCycles(kPlLowNs);
     settleCycles_ = nsToCycles(kSettleNs);
     halfPeriodCycles_ = nsToCycles(kHalfPeriodNs);
+    minGapCycles_ = nsToCycles(kMinGapNs);
 
     // Weakest drive on the bussed lines: slower edges ring less, and the HC165's CP input has no
     // Schmitt trigger, so ringing could shift twice (FIRMWARE_PLAN.md §4.1).
@@ -88,19 +114,20 @@ RawChain ShiftChain::read() {
     RawChain chain{numModules_};
     setLevel(pins::kProbeChainRead, true);
 
+    EdgeTimeline timeline{minGapCycles_};
     setLevel(pins::kSrPl, false);
-    waitCycles(plLowCycles_);
+    timeline.waitNext(plLowCycles_);
     setLevel(pins::kSrPl, true);
-    waitCycles(settleCycles_);
+    timeline.waitNext(settleCycles_);
 
     for (std::size_t i = 0; i < chain.numBytes(); ++i) {
         uint8_t value = 0;
         for (int bit = 0; bit < 8; ++bit) {
             value = static_cast<uint8_t>((value << 1) | (getLevel(pins::kSrQ7) ? 1 : 0));
             setLevel(pins::kSrCp, true);
-            waitCycles(halfPeriodCycles_);
+            timeline.waitNext(halfPeriodCycles_);
             setLevel(pins::kSrCp, false);
-            waitCycles(halfPeriodCycles_);
+            timeline.waitNext(halfPeriodCycles_);
         }
         chain.setByte(i, value);
     }

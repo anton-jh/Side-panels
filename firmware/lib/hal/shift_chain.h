@@ -13,7 +13,7 @@ public:
 
     void begin();
 
-    // Takes about 2 µs + 0.5 µs per bit (8 × (modules + 2) bits). Busy-waits; never yields.
+    // Takes about 2 µs + 0.6 µs per bit (8 × (modules + 2) bits). Busy-waits; never yields.
     // After begin(), used only by the scanner task.
     RawChain read();
 
@@ -24,6 +24,7 @@ private:
     std::size_t numModules_;
     uint32_t plLowCycles_ = 0;
     uint32_t settleCycles_ = 0;
+    uint32_t minGapCycles_ = 0;
     uint32_t halfPeriodCycles_ = 0;
     uint32_t setupErrors_ = 0;
 };

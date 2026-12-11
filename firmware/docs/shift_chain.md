@@ -32,9 +32,11 @@ Bit-banged on GPIO4 (PL), GPIO5 (CP) and GPIO6 (Q7), `lib/hal/shift_chain.*`:
 2. PL low for 1 µs: every module latches its inputs. Q7 now shows module 1's J1 pin 1.
 3. PL high, wait 1 µs.
 4. 8 × (modules + 2) times: sample Q7, CP high for 0.25 µs, CP low for 0.25 µs. The 74HC165 shifts on the rising edge, so each sample is taken a full half period after the previous shift.
+
+Edge timing: each edge is due a fixed time after the previous one on a timeline that starts with the read, so the GPIO register accesses (about 0.1 µs each) happen inside the waits instead of adding to them. When an edge runs late (an interrupt, or a register access that takes longer), the next one still comes at least 100 ns after it: the timeline restarts from the late edge and never catches up with short pulses.
 5. AUX2 low.
 
-- Clock: 2 MHz, so a read fits a scanner tick together with an ADC conversion. Unit A (11 modules + 2 tail bytes = 104 bits) takes about 54 µs per read, unit B (64 bits) about 34 µs.
+- Clock: 2 MHz nominal, so a read fits a scanner tick together with an ADC conversion. Measured on unit A (11 modules + 2 tail bytes = 104 bits): about 62 µs per read. The register accesses after each sample take longer than the 100 ns minimum gap allows for, so some half periods stretch a little. Unit B (64 bits) should take about 40 µs (not measured).
 - Interrupts are not blocked. One that lands mid-read only stretches a clock phase; the 74HC165 doesn't care.
 - PL and CP use the weakest drive strength (`GPIO_DRIVE_CAP_0`). With the 47 Ω series resistors this slows the edges, so CP rings less: the 74HC165's clock input has no Schmitt trigger, and ringing could shift twice.
 - PL idles high, CP idles low.
@@ -42,7 +44,7 @@ Bit-banged on GPIO4 (PL), GPIO5 (CP) and GPIO6 (Q7), `lib/hal/shift_chain.*`:
 ## Who reads the chain
 
 - Only the scanner task on core 1, once per tick (5 kHz, `docs/scanner.md`). It counts reads whose tail isn't `ff`.
-- The `raw` command shows the last read from the scanner's snapshots, which come about once per millisecond.
+- The `raw` command shows the last read from the scanner's snapshots, which come every 0.8 ms.
 
 ## Console
 

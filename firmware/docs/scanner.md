@@ -28,7 +28,7 @@ last tick of a slot:   then average the slot's conversions, then switch the mux 
 
 | Setting | Default | Note |
 |---|---|---|
-| `tick` | 200 µs | chain reads at 5 kHz, enough for hand-turned encoders (FIRMWARE_PLAN.md §5.2). A tick holds a chain read (about 54 µs on unit A) and an ADC conversion (about 46 µs). |
+| `tick` | 200 µs | chain reads at 5 kHz, enough for hand-turned encoders (FIRMWARE_PLAN.md §5.2). A tick holds a chain read (about 62 µs on unit A) and an ADC conversion (about 47 µs). |
 | `ticksPerSlot` | 4 | 4 conversions averaged per visit; each analog channel is visited every 6.4 ms (≈ 156 Hz) |
 
 - No conversion is thrown away: the first one in a slot comes a whole tick after the switch, and M2 measured no difference even with no wait at all (`docs/analog.md`).
@@ -77,7 +77,7 @@ Each tick:
 1. Read the chain; pass the module bytes to `InputProcessor`. A tail that isn't `ff` is counted (`docs/shift_chain.md`).
 2. One ADC conversion; a failed one is counted and left out.
 3. Last tick of a slot: the rounded average of the slot's good conversions, converted to mV, goes to `InputProcessor` and into the snapshot. A visit with no good conversion, or whose mV conversion fails, is dropped and counted. Then the mux switches.
-4. Every 5th tick (1 kHz): **publish** a snapshot.
+4. First tick of a slot (every 4th tick, 1.25 kHz): **publish** a snapshot. Publishing (about 12 µs) and finishing a visit (about 20 µs) never share a tick.
 
 ### Snapshot
 
@@ -100,10 +100,10 @@ Each tick:
 - `begin()` (from `setup()`) sets up the pins and the ADC, sets the mux to the first channel and starts the task: pinned to core 1, priority `configMAX_PRIORITIES - 1`, 4 KB stack. It runs for the whole runtime.
 - The task polls `ScanLoop` in a busy loop and never blocks or yields. The task watchdog doesn't watch core 1's idle task, so that is allowed.
 - Priority: the core's USB task (`usbd`) is unpinned at `configMAX_PRIORITIES - 1`. At a lower priority it could preempt the scanner on core 1; at the same priority FreeRTOS runs it on core 0 instead.
-- **Handover:** each published snapshot is copied into one buffer under a `portMUX` spinlock. `snapshot()` copies it out under the same lock. A copy is about 250 bytes, about 1 µs.
+- **Handover:** each published snapshot is copied into one buffer under a `portMUX` spinlock. `snapshot()` copies it out under the same lock. A copy is 312 bytes; on unit A the scanner's side takes at most about 9 µs, outside the tick's measured work.
 - AUX0 (GPIO13, J4) toggles at the start of every tick, for a logic analyzer. AUX2 is high during the chain read, AUX1 during the conversion.
 
-Expected timing on unit A (11 modules): chain read about 54 µs, conversion about 46 µs, processing and publishing a few µs, so a tick's work is about 110 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`) and over the last whole second (`scan_recent_us`).
+Measured on unit A (11 modules), average per tick: chain read 62 µs, input processing 4 µs, conversion 47 µs; plus finishing a visit (about 20 µs) on the last tick of a slot, or publishing (about 12 µs) on the first. The longest tick per second is 136–143 µs of the 200 µs. `stats` shows the longest one since boot (`scan_longest_us`, about 230 µs: one slow tick at start-up) and over the last whole second (`scan_recent_us`).
 
 Not done yet (M4): driving outputs to neutral and the LED error when the scanner stalls. `stats` shows `scan_age_ms`, the age of the last snapshot.
 

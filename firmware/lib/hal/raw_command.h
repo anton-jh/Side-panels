@@ -10,7 +10,7 @@
 
 // The console `raw` command: the scanner's last raw chain read, one row per module plus the tail
 // bytes; `raw watch` prints every pin change until Enter (docs/shift_chain.md). The scanner
-// publishes about once per millisecond, so a bounce shorter than that can fall between two looks.
+// publishes every 0.8 ms, so a bounce shorter than that can fall between two looks.
 class RawCommand final : public ConsoleWatch {
 public:
     explicit RawCommand(const ScannerTask& scanner) : scanner_(scanner), last_(0) {}

@@ -18,7 +18,7 @@ struct ScannerStats {
     uint32_t recentLongestTickUs = 0;  // the same, over the last whole second (0 until one has passed)
 };
 
-// What the scanner publishes to core 0, about once per millisecond: the unit's InputState plus
+// What the scanner publishes to core 0, every 0.8 ms (the first tick of each slot): the unit's InputState plus
 // the raw readings and counters the console shows.
 struct ScannerSnapshot {
     uint32_t sequence = 0;  // publishes since boot; 0 = nothing published yet

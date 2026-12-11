@@ -161,20 +161,23 @@ void test_next_visit_starts_from_zero() {
     TEST_ASSERT_EQUAL_UINT16(10, f.loop.snapshot().visitMv[1]);
 }
 
-void test_publishes_every_five_ticks() {
+void test_publishes_on_the_first_tick_of_each_slot() {
     Fixture f;
-    const Micros firstTick = f.hw.clock + kTick;
-    for (int i = 1; i <= 4; ++i) {
-        TEST_ASSERT_FALSE(f.tick());
-    }
     TEST_ASSERT_EQUAL_UINT32(0, f.loop.snapshot().sequence);
     TEST_ASSERT_TRUE(f.tick());
+    const Micros firstTick = f.hw.clock;
     TEST_ASSERT_EQUAL_UINT32(1, f.loop.snapshot().sequence);
-    TEST_ASSERT_TRUE(f.loop.snapshot().at == f.hw.clock);
-    f.ticks(10);
-    TEST_ASSERT_EQUAL(3, f.published);
-    TEST_ASSERT_EQUAL_UINT32(3, f.loop.snapshot().sequence);
-    TEST_ASSERT_EQUAL_UINT32(15, f.loop.snapshot().stats.ticks);
+    TEST_ASSERT_TRUE(f.loop.snapshot().at == firstTick);
+    for (int i = 2; i <= 4; ++i) {
+        TEST_ASSERT_FALSE(f.tick());  // the 4th tick finishes the visit and switches the mux
+    }
+    TEST_ASSERT_TRUE(f.tick());  // first tick of the next slot, with the finished visit in it
+    TEST_ASSERT_EQUAL_UINT32(2, f.loop.snapshot().sequence);
+    TEST_ASSERT_EQUAL_UINT32(1, f.loop.snapshot().visits[0]);
+    f.ticks(11);
+    TEST_ASSERT_EQUAL(4, f.published);
+    TEST_ASSERT_EQUAL_UINT32(4, f.loop.snapshot().sequence);
+    TEST_ASSERT_EQUAL_UINT32(16, f.loop.snapshot().stats.ticks);
     TEST_ASSERT_TRUE(f.loop.snapshot().stats.firstTickAt == firstTick);
 }
 
@@ -258,7 +261,7 @@ int main() {
     RUN_TEST(test_visit_with_no_good_conversion_is_dropped);
     RUN_TEST(test_failed_mv_conversion_drops_the_visit_and_is_counted);
     RUN_TEST(test_next_visit_starts_from_zero);
-    RUN_TEST(test_publishes_every_five_ticks);
+    RUN_TEST(test_publishes_on_the_first_tick_of_each_slot);
     RUN_TEST(test_tail_errors_are_counted_per_read);
     RUN_TEST(test_good_chain_has_no_tail_errors);
     RUN_TEST(test_overrun_is_counted_in_stats_and_state);

@@ -42,7 +42,7 @@ The scanner's last chain read, from its snapshot (`docs/shift_chain.md`).
 | Command | Does |
 |---|---|
 | `raw` | the last read: the rows and counters below |
-| `raw watch` | the same, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0` (time of the read, row, J1 pin, old -> new level). Not debounced; snapshots come about once per millisecond, so a shorter bounce can be missed. |
+| `raw watch` | the same, then one line per pin change until Enter: `12345 ms  M3 pin 5  1 -> 0` (time of the read, row, J1 pin, old -> new level). Not debounced; snapshots come every 0.8 ms, so a shorter bounce can be missed. |
 
 | Label | Shows |
 |---|---|

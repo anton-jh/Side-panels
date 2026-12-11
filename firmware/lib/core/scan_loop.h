@@ -27,20 +27,19 @@ concept ScanHardware = requires(T hw, MuxChannel channel, uint16_t raw) {
 struct ScanLoopConfig {
     ScanTiming timing{};
     InputProcessorConfig processor{};
-    uint8_t ticksPerPublish = 5;  // 1 kHz at the default 5 kHz tick
 };
 
 // One scanner tick at a time (docs/scanner.md): read the chain, run one ADC conversion, and on the
-// last tick of a slot average the slot's conversions and switch the mux. Publishes a snapshot every
-// ticksPerPublish ticks. Busy-polled on core 1; does nothing between ticks.
+// last tick of a slot average the slot's conversions and switch the mux. Publishes a snapshot on the
+// first tick of each slot, so publishing never shares a tick with the visit work. Busy-polled on
+// core 1; does nothing between ticks.
 template <ScanHardware Hardware>
 class ScanLoop {
 public:
     ScanLoop(Hardware& hardware, const ScannerWiring& wiring, ScanLoopConfig config = {})
         : hardware_(hardware),
           schedule_(config.timing),
-          processor_(wiring, config.processor),
-          ticksPerPublish_(std::max<uint8_t>(config.ticksPerPublish, 1)) {
+          processor_(wiring, config.processor) {
         snapshot_.chain = RawChain{wiring.numModules};
     }
 
@@ -78,9 +77,9 @@ public:
             hardware_.setChannel(tick->next);
         }
 
-        const bool publish = ++ticksSincePublish_ >= ticksPerPublish_;
+        const bool publish = firstInSlot_;
+        firstInSlot_ = tick->lastInSlot;
         if (publish) {
-            ticksSincePublish_ = 0;
             stats.overruns = schedule_.overruns();
             snapshot_.chain = chain;
             snapshot_.at = start;
@@ -132,8 +131,7 @@ private:
     Hardware& hardware_;
     ScanSchedule schedule_;
     InputProcessor processor_;
-    uint8_t ticksPerPublish_;
-    uint8_t ticksSincePublish_ = 0;
+    bool firstInSlot_ = true;
     uint32_t adcSum_ = 0;
     uint32_t adcCount_ = 0;
     Micros windowStart_{};
